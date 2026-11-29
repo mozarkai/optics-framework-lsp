@@ -14,7 +14,7 @@ M, T, E, X = (
 MODULES = (
     "module_name,module_step,param_1,param_2\n"
     "Do Login,Press Element,${btn},\n"                 # 2
-    "Do Login,Read Data,serial,f.csv\n"                # 3
+    "Do Login,Read Data,f.csv,store_as=serial\n"                # 3
     "Do Login,Press Element,${serial},\n"              # 4
     "Guard,Condition,!Do Login,Do Login\n"             # 5
     "Guard,Execute Module,Do Login,\n"                 # 6
@@ -30,7 +30,7 @@ X2 = "file:///w/errors_ios.csv"
 SOURCES = [(M, MODULES), (T, TESTS), (E, ELEMENTS), (X, ERRORS), (X2, ERRORS_IOS)]
 CATALOG = {
     "press element": Keyword(1, False, ["element"]),
-    "read data": Keyword(2, False, ["input_element", "file_path"]),
+    "read data": Keyword(1, False, ["file_path", "query"]),
     "condition": Keyword(0, True, []),
     "execute module": Keyword(1, False, ["target"]),
     "sleep": Keyword(1, False, ["duration"]),
@@ -67,7 +67,7 @@ def test_a_module_moves_in_every_file_and_every_shape():
     assert _applied(MODULES, M, 2, "Do Login", "Sign In") == (
         "module_name,module_step,param_1,param_2\n"
         "Sign In,Press Element,${btn},\n"
-        "Sign In,Read Data,serial,f.csv\n"
+        "Sign In,Read Data,f.csv,store_as=serial\n"
         "Sign In,Press Element,${serial},\n"
         "Guard,Condition,!Sign In,Sign In\n"
         "Guard,Execute Module,Sign In,\n"
@@ -99,7 +99,7 @@ def test_an_element_moves_inside_its_braces_only():
     assert _applied(MODULES, M, 2, "${btn}", "target") == (
         "module_name,module_step,param_1,param_2\n"
         "Do Login,Press Element,${target},\n"
-        "Do Login,Read Data,serial,f.csv\n"
+        "Do Login,Read Data,f.csv,store_as=serial\n"
         "Do Login,Press Element,${serial},\n"
         "Guard,Condition,!Do Login,Do Login\n"
         "Guard,Execute Module,Do Login,\n"
@@ -129,7 +129,7 @@ def test_a_param_written_by_name_is_a_call_site_too():
 
 def test_a_bound_variable_moves_with_its_binding():
     after = _applied(MODULES, M, 4, "${serial}", "row").splitlines()
-    assert after[2] == "Do Login,Read Data,row,f.csv", "the Read Data cell that binds it"
+    assert after[2] == "Do Login,Read Data,f.csv,store_as=row", "the Read Data cell that binds it"
     assert after[3] == "Do Login,Press Element,${row},", "and the use"
 
 

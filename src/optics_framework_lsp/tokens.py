@@ -9,7 +9,7 @@ from collections.abc import Iterator
 
 from . import yaml_cursor
 from .completion import PARAM_KINDS, PARAM_VALUES
-from .keyword_catalog import Catalog, slug
+from .keyword_catalog import Catalog, slug, stored_name
 from .parser import is_yaml
 from .parser.ast import AST, Span
 from .parser.csv_parser import filled_params, spans
@@ -51,6 +51,10 @@ def _params(
     parity. A csv streams one cell at a time and settles for the cells seen so far; a
     yaml step is read whole, so it can say.
     """
+    if name := stored_name(cell):
+        # store_as binds this name, so it reads like the ${uses} of it.
+        yield start + cell.rindex(name), len(name), "variable", 0
+        return
     if found := list(VAR.finditer(cell)):
         for match in found:
             yield start + match.start(), len(match.group()), "variable", 0
@@ -65,7 +69,7 @@ def _params(
     # `Run Loop` counts its params as name/iterable pairs, but its count form writes a
     # number where a name would go, and a number binds nothing.
     if param in declares_at(step, given) and not cell.replace(".", "", 1).isdigit():
-        # `Read Data` and friends bind this name, so it reads like the ${uses} of it.
+        # `Run Loop` binds this name, so it reads like the ${uses} of it.
         yield start, len(cell), "variable", 0
     elif param in module_args(step, given) or cell.removeprefix("!") in modules:
         # `Condition` writes an inverted module as `!Name`, and the runner strips it.

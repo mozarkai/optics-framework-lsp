@@ -234,6 +234,7 @@ UNSUPPORTED: dict[str, str] = {
     "condition": "branch targets are not in the parse payload; expose them and this emits an if",
     "run loop": "loop target and count are not in the parse payload",
     "date evaluate": "parameter semantics are not exposed by parse",
+    "assert text": "compares the text optics reads from an element, which the parse payload does not carry",
     "get screen elements": "returns data a generated test has nowhere to put",
     "get interactive elements": "returns data a generated test has nowhere to put",
     "start appium session": "XCUITest has no driver session; XCUIApplication() is the whole setup",

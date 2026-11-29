@@ -19,7 +19,7 @@ CATALOG = {
     # `direction` is one of the param names `PARAM_VALUES` knows the values of.
     "scroll": Keyword(params=["direction"], required=1, variadic=False, defaults={}, doc=""),
     "read data": Keyword(
-        params=["name", "path"], required=2, variadic=False, defaults={}, doc="",
+        params=["path", "query"], required=1, variadic=False, defaults={"query": "''"}, doc="",
     ),
     # Variadic, and it binds every other param after its target — the one keyword whose
     # bound names are bare words rather than `${...}`.
@@ -218,9 +218,8 @@ def test_a_param_slot_offers_the_projects_variables():
     assert got == ["save", "element=", "index="]
 
 def test_a_params_documented_values_win_over_variables():
-    got = _complete("Modules:\n  - M:\n      - Read Data ${x} ", 2, 25, data_files=["d.csv"])
-    # `name` is filled by the positional before it, so naming it again is not offered.
-    assert got == ["d.csv", "path="]
+    got = _complete("Modules:\n  - M:\n      - Read Data ", 2, 20, data_files=["d.csv"])
+    assert got == ["d.csv", "path=", "query="]
 
 def test_a_literal_param_offers_nothing_until_a_variable_is_started():
     # `index` is a number. Nothing belongs there, but `Press Element ${save} ${n}` is how

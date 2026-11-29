@@ -1,10 +1,10 @@
 # GENERATED — do not edit. Run `python scripts/update_catalog.py` to refresh.
 #
-# Keyword signatures read from optics-framework 1.11.1. `required` counts the leading
+# Keyword signatures read from optics-framework 1.11.5. `required` counts the leading
 # positional params with no default; `variadic` means the keyword takes `*args`, so any
 # number of params is legal.
 
-OPTICS_VERSION = '1.11.1'
+OPTICS_VERSION = '1.11.5'
 
 KEYWORDS: dict[str, dict] = {
     'assert equality': {
@@ -13,7 +13,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['output', 'expression', 'event_name'],
         'defaults': {'event_name': 'None'},
         'returns': True,
-        'doc': 'Compares two values for equality. Both values are resolved from session\nelements if they are ``${variable}`` references before comparison.\n\n:param output: The actual value or ``${variable}`` reference.\n:param expression: The expected value or ``${variable}`` reference.\n:param event_name: The name of the event associated with the comparison, if any.\n:return: True if equal, False otherwise.',
+        'doc': 'Compares two values for equality. Both values are resolved from session\nelements if they are ``${variable}`` references before comparison.\n\n:param output: The actual value or ``${variable}`` reference.\n:param expression: The expected value or ``${variable}`` reference.\n:param event_name: The name of the event associated with the comparison, if any.\n:return: True when the values are equal; otherwise the step fails.',
     },
     'assert presence': {
         'required': 1,
@@ -21,7 +21,15 @@ KEYWORDS: dict[str, dict] = {
         'params': ['elements', 'timeout_str', 'rule', 'event_name', 'fail'],
         'defaults': {'timeout_str': "'30'", 'rule': "'any'", 'event_name': 'None', 'fail': 'True'},
         'returns': True,
-        'doc': 'Asserts the presence of elements -- anywhere in the page/DOM, visible or not.\n\n:param elements: Comma-separated string of elements to check (Image templates, OCR templates, or XPaths).\n:param timeout_str: The time to wait for the elements in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the assertion, if any.\n:param fail: If True, raise on failure; if False, return False instead. A suite writes\n    this as text, and ``False`` is read case-insensitively.\n:return: True if the rule is satisfied, False otherwise.',
+        'doc': 'Asserts the presence of elements -- anywhere in the page/DOM, visible or not.\n\n:param elements: Elements separated by "|" to check (Image templates, OCR templates, or XPaths);\n    in an XPath or CSS locator, a "|" inside quotes, brackets or parentheses belongs to it.\n:param timeout_str: The time to wait for the elements in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the assertion, if any.\n:param fail: If True, raise on failure; if False, return False instead. A suite writes\n    this as text, and ``False`` is read case-insensitively.\n:return: True if the rule is satisfied, False otherwise.',
+    },
+    'assert text': {
+        'required': 2,
+        'variadic': False,
+        'params': ['element', 'expected', 'timeout', 'event_name'],
+        'defaults': {'timeout': "'10'", 'event_name': 'None'},
+        'returns': False,
+        'doc': "Waits until the element's text, or a field's value, equals ``expected``, failing the step if it never does.\n\n:param element: The element to read (Text, XPath or CSS locator).\n:param expected: The text to expect. Surrounding spaces are ignored on both sides; with an ``@:``\n    prefix it is compared without the prefix and both texts are masked in the error.\n:param timeout: The time to wait for the text in seconds.\n:param event_name: The name of the event associated with the check, if any.",
     },
     'assert visibility': {
         'required': 1,
@@ -29,7 +37,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['elements', 'timeout_str', 'rule', 'event_name', 'fail'],
         'defaults': {'timeout_str': "'30'", 'rule': "'any'", 'event_name': 'None', 'fail': 'True'},
         'returns': True,
-        'doc': 'Asserts that elements are actually rendered/visible on screen right now -- distinct\nfrom :meth:`assert_presence`, which reports found even for elements that exist in\nthe page/DOM but are off-screen (e.g. not yet scrolled into view).\n\n:param elements: Comma-separated string of elements to check (Image templates, OCR templates, or XPaths).\n:param timeout_str: The time to wait for the elements to become visible, in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the assertion, if any.\n:param fail: If True, raise on failure; if False, return False instead. A suite writes\n    this as text, and ``False`` is read case-insensitively.\n:return: True if the rule is satisfied, False otherwise.',
+        'doc': 'Asserts that elements are actually rendered/visible on screen right now -- distinct\nfrom :meth:`assert_presence`, which reports found even for elements that exist in\nthe page/DOM but are off-screen (e.g. not yet scrolled into view).\n\n:param elements: Elements separated by "|" to check (Image templates, OCR templates, or XPaths);\n    in an XPath or CSS locator, a "|" inside quotes, brackets or parentheses belongs to it.\n:param timeout_str: The time to wait for the elements to become visible, in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the assertion, if any.\n:param fail: If True, raise on failure; if False, return False instead. A suite writes\n    this as text, and ``False`` is read case-insensitively.\n:return: True if the rule is satisfied, False otherwise.',
     },
     'capture pagesource': {
         'required': 0,
@@ -61,7 +69,7 @@ KEYWORDS: dict[str, dict] = {
         'params': [],
         'defaults': {},
         'returns': False,
-        'doc': 'Tears down the active driver session and flushes all pending events.\n\nBehaviour depends on the configured driver: WebDriver-based drivers\n(Appium, Selenium) call quit(); Playwright closes the page, context,\nand browser; BLE closes the serial port. All variants flush pending\nEventSDK events and release the driver reference.',
+        'doc': 'Tears down the active driver session and flushes all pending events.\n\nBehaviour depends on the configured driver: WebDriver-based drivers\n(Appium, Selenium) call quit(); Playwright closes the page, context,\nand browser; BLE releases held input and closes the serial port. All variants flush pending\nEventSDK events and release the driver reference.',
     },
     'condition': {
         'required': 0,
@@ -72,12 +80,12 @@ KEYWORDS: dict[str, dict] = {
         'doc': 'Evaluates conditions and executes corresponding targets.\n\n:param args: Condition-target pairs, optionally ending with an else target:\n    ``"cond1", "target1", "cond2", "target2", [else_target]``. A condition is a\n    module name (prefix ``!`` to invert) or an expression.\n:return: Result of the matched target module, or None if nothing matched.',
     },
     'date evaluate': {
-        'required': 3,
+        'required': 2,
         'variadic': False,
-        'params': ['param1', 'param2', 'param3', 'param4'],
-        'defaults': {'param4': "'%d %B'"},
+        'params': ['date', 'expression', 'output_format'],
+        'defaults': {'output_format': "'%d %B'"},
         'returns': True,
-        'doc': 'Evaluates a date expression based on an input date and stores the result in session.elements.\n\n:param param1: The variable name (placeholder) where the evaluated date result will be stored.\n:param param2: The input date string (e.g., ``"04/25/2025"`` or ``"2025-04-25"``). Format is auto-detected.\n:param param3: The date expression to evaluate, such as ``"+1 day"``, ``"-2 days"``, or ``"today"``.\n:param param4: The output format for the evaluated date (default is ``"%d %B"``, e.g., ``"26 April"``).\n:returns: The resulting evaluated and formatted date string.\n:raises OpticsError: If the session is not present, the input date format cannot be detected,\n    or the expression format is invalid.\n\nExample:\n\n    date_evaluate("tomorrow", "04/25/2025", "+1 day")\n    -> Stores "26 April" in session.elements["tomorrow"]',
+        'doc': 'Evaluates a date expression based on an input date.\n\n:param date: The input date string (e.g., ``"04/25/2025"`` or ``"2025-04-25"``). Format is auto-detected.\n:param expression: The date expression to evaluate, such as ``"+1 day"``, ``"-2 days"``, or ``"today"``.\n:param output_format: The output format for the evaluated date (default is ``"%d %B"``, e.g., ``"26 April"``).\n:returns: The resulting evaluated and formatted date string.\n:raises OpticsError: If the input date format cannot be detected, or the expression format is invalid.\n\nExample:\n\n    date_evaluate("04/25/2025", "+1 day")\n    -> "26 April"',
     },
     'detect and press': {
         'required': 1,
@@ -109,7 +117,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['text', 'event_name'],
         'defaults': {'event_name': 'None'},
         'returns': False,
-        'doc': 'Enter text using the keyboard.\n\n:param text: The text to be entered.\n:param event_name: The event triggering the input.',
+        'doc': 'Type text into the element that has focus, without waiting for it to accept input.\n\nTo type into a known field, use ``enter_text`` with its locator; on the web it waits until the field accepts input.\n\n:param text: The text to be entered.\n:param event_name: The event triggering the input.',
     },
     'enter text using keyboard': {
         'required': 1,
@@ -120,12 +128,12 @@ KEYWORDS: dict[str, dict] = {
         'doc': "Enter text or press a special key using the keyboard.\n\nIf the input is a string that includes angle brackets (e.g., '<enter>'),\nthe text between the brackets will be interpreted as a special key name and mapped accordingly.\n\n:param text_input: The text or special key identifier to send.\n:param event_name: Optional event label for logging.",
     },
     'evaluate': {
-        'required': 2,
+        'required': 1,
         'variadic': False,
-        'params': ['param1', 'param2'],
+        'params': ['expression'],
         'defaults': {},
         'returns': True,
-        'doc': 'Evaluates an expression and stores the result in session.elements.\n\n:param param1: Variable name to store the result under, e.g. ``${result}``.\n:param param2: Expression to evaluate; ``${var}`` refs are substituted first,\n    then run through a restricted eval (arithmetic, comparisons, ternary).\n:return: The evaluated result (also stored as a string in session.elements).',
+        'doc': 'Evaluates an expression and returns its value.\n\n:param expression: Expression to evaluate; ``${var}`` refs are substituted first,\n    then run through a restricted eval (arithmetic, comparisons, ternary).\n:return: The evaluated result.',
     },
     'execute module': {
         'required': 1,
@@ -173,7 +181,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['filter_config', 'compact'],
         'defaults': {'filter_config': 'None', 'compact': 'False'},
         'returns': True,
-        'doc': 'Retrieves a list of interactive elements on the current screen.\n\nXPath and text fields are converted to one-line, CSV-friendly form (newlines\nas \\n, tabs as \\t, etc.) so output can be pasted into elements.csv or similar.\nOn Appium sources, element bounds are returned in the screenshot\'s pixel space.\n\n:param filter_config: Optional list of filter types (e.g., ["buttons", "inputs"]).\n:param compact: When True, return only actionable elements (labels folded in,\n    with an ``act`` list) plus standalone visible text (``act: []``), as\n    ``{i, label, cls, bounds:[x1,y1,x2,y2], act, rid?, loc?}`` (``loc``: a unique web\n    locator). Implemented by the Appium and Playwright page sources; sources without it return their full list.\n:return: A list of interactive elements.',
+        'doc': 'Retrieves a list of interactive elements on the current screen.\n\nXPath and text fields are converted to one-line, CSV-friendly form (newlines\nas \\n, tabs as \\t, etc.) so output can be pasted into elements.csv or similar.\nOn Appium sources, element bounds are returned in the screenshot\'s pixel space.\n\n:param filter_config: Optional list of filter types (e.g., ["buttons", "inputs"]).\n:param compact: When True, return only actionable elements (labels folded in,\n    with an ``act`` list) plus standalone visible text (``act: []``), as\n    ``{i, label, cls, bounds:[x1,y1,x2,y2], act, rid?, rid_attr?, loc?, offscreen?}`` (``loc``: a web\n    locator matching only that element; ``offscreen``: in the page but scrolled out of\n    view). Implemented by the Appium, Appium web and Playwright page sources; sources\n    without it return their full list.\n:return: A list of interactive elements.',
     },
     'get screen elements': {
         'required': 0,
@@ -189,7 +197,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['element', 'index', 'aoi_x', 'aoi_y', 'aoi_width', 'aoi_height'],
         'defaults': {'index': "'0'", 'aoi_x': "'0'", 'aoi_y': "'0'", 'aoi_width': "'100'", 'aoi_height': "'100'"},
         'returns': True,
-        'doc': 'Get the text from a specified element.\n\n:param element: The target element (Image template, OCR template, or XPath).\n:param index: Index of the element if multiple matches are found.\n:param aoi_x: X percentage of Area of Interest top-left corner (0-100). Default: 0.\n:param aoi_y: Y percentage of Area of Interest top-left corner (0-100). Default: 0.\n:param aoi_width: Width percentage of Area of Interest (0-100). Default: 100.\n:param aoi_height: Height percentage of Area of Interest (0-100). Default: 100.\n:return: The text from the element or None if not supported.',
+        'doc': 'Get the text from a specified element.\n\n:param element: The target element (XPath, text, or a CSS/DOM XPath locator in a web page).\n:param index: Index of the element if multiple matches are found.\n:param aoi_x: X percentage of Area of Interest top-left corner (0-100). Default: 0.\n:param aoi_y: Y percentage of Area of Interest top-left corner (0-100). Default: 0.\n:param aoi_width: Width percentage of Area of Interest (0-100). Default: 100.\n:param aoi_height: Height percentage of Area of Interest (0-100). Default: 100.\n:return: The text from the element or None for an OCR or image match.',
     },
     'go back': {
         'required': 0,
@@ -221,7 +229,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['element', 'element_state', 'timeout', 'event_name'],
         'defaults': {'event_name': 'None'},
         'returns': False,
-        'doc': 'Checks if the specified element is in a given state (e.g., Enabled/Disabled/Visible/Invisible).\n\n:param element: The element to be checked (Image template, OCR template, or XPath).\n:param element_state: The state to verify (visible, invisible, enabled, disabled).\n:param timeout: The time to wait for the element in seconds.\n:param event_name: The name of the event associated with the check, if any.',
+        'doc': 'Checks if the specified element is in a given state, failing the step if it is not.\n\n:param element: The element to be checked (Image template, OCR template, or XPath).\n:param element_state: The state to verify (visible, invisible, enabled, disabled, checked, unchecked).\n    On the web, an element marked ``aria-disabled="true"`` counts as disabled and\n    ``aria-checked`` counts for checked.\n:param timeout: The time to wait for the element in seconds.\n:param event_name: The name of the event associated with the check, if any.',
     },
     'launch app': {
         'required': 0,
@@ -304,12 +312,12 @@ KEYWORDS: dict[str, dict] = {
         'doc': 'Clean up session resources and terminate the session.',
     },
     'read data': {
-        'required': 2,
+        'required': 1,
         'variadic': False,
-        'params': ['input_element', 'file_path', 'query'],
+        'params': ['file_path', 'query'],
         'defaults': {'query': "''"},
         'returns': True,
-        'doc': 'Reads tabular data from a CSV file, JSON file, environment variable, or a 2D list,\napplies optional filtering and column selection, and stores the result in the session\'s elements.\n\n:param input_element: Variable name where the result is stored (e.g. ``${data}``). Prefer ``${name}`` form.\n:param file_path: Data source. One of: (1) path to a ``.csv`` or ``.json`` file; (2) string\n    ``ENV:VAR_NAME`` to use an environment variable (value parsed as JSON, CSV, or plain string);\n    (3) a 2D list with first row as headers (Python API only).\n:param query: Optional semicolon-separated parts: ``select=col1,col2`` and/or filter expressions\n    (pandas-style). Any ``${varname}`` in the query is resolved from `session.elements` before\n    evaluation. Default ``""``.\n:returns: The stored value as a list (or list of lists for multi-row results). Also writes into\n    `session.elements` under the name derived from `input_element`.',
+        'doc': 'Reads tabular data from a CSV file, JSON file, environment variable, or a 2D list,\nand applies optional filtering and column selection.\n\n:param file_path: Data source. One of: (1) path to a ``.csv`` or ``.json`` file; (2) string\n    ``ENV:VAR_NAME`` to use an environment variable (value parsed as JSON, CSV, or plain string);\n    (3) a 2D list with first row as headers (Python API only).\n:param query: Optional semicolon-separated parts: ``select=col1,col2`` and/or filter expressions\n    (pandas-style). Any ``${varname}`` in the query is resolved from the session\'s store before\n    evaluation. Default ``""``.\n:returns: One cell as its text; one row\'s cells, or each row as a list, joined with commas.',
     },
     'run loop': {
         'required': 1,
@@ -325,7 +333,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['direction', 'event_name'],
         'defaults': {'event_name': 'None'},
         'returns': False,
-        'doc': 'Scroll the current view one step in a direction.\n\n``direction`` names the way you move through the content: "down" reveals content\nfurther down. Every driver supports up/down; left/right work only on Selenium\n(Appium logs and ignores them, Playwright treats anything but "down" as up). The\nkeyword succeeds whether or not the view actually moved.\n\n:param direction: up or down (left/right on Selenium only).\n:param event_name: The event triggering the scroll.',
+        'doc': 'Scroll the current view one step in a direction.\n\n``direction`` names the way you move through the content: "down" reveals content\nfurther down. The keyword succeeds whether or not the view actually moved.\n\n:param direction: up, down, left or right.\n:param event_name: The event triggering the scroll.',
     },
     'scroll from element': {
         'required': 3,
@@ -421,6 +429,6 @@ KEYWORDS: dict[str, dict] = {
         'params': ['elements', 'timeout', 'rule', 'event_name'],
         'defaults': {'timeout': "'30'", 'rule': "'any'", 'event_name': 'None'},
         'returns': True,
-        'doc': 'Verifies the specified screen by checking element presence.\n\n:param elements: Comma-separated string of elements to verify (Image templates, OCR templates, or XPaths).\n:param timeout: The time to wait for verification in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the verification, if any.',
+        'doc': 'Waits for elements and returns whether they appeared, without failing the step.\n\nUse ``assert_presence`` when a missing element must fail the test.\n\n:param elements: Elements separated by "|" to verify (Image templates, OCR templates, or XPaths).\n:param timeout: The time to wait for verification in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the verification, if any.',
     },
 }

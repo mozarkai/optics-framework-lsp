@@ -23,12 +23,12 @@ Rules every keyword below follows:
 - **Element or variable** - optics keeps both in one map, and a write replaces a same-named
   element; so `${name}` reads the store first, then the elements. A name in neither fails the
   step: `E0201 Element not found`.
-- **Setting** - `Evaluate`, `Run Loop`, `Read Data` and `Invoke API` *replace* the value.
-  `Date Evaluate` *appends*, so a second `Date Evaluate` into the same name leaves the first
-  value readable - reproduce that.
-- **The name a keyword writes to** is written bare (`total`); strip `${}` if present.
-- **Nothing else writes the store.** `Get Text` returns the text and stores nothing; keep it
-  that way (Android's `VARS["last_text"]` is the runtime's own scratch, not a suite name).
+- **Setting** - a `store_as=name` param keeps what a keyword returns (`Evaluate`,
+  `Date Evaluate`, `Read Data`, `Invoke API`, `Get Text`, ...) and *replaces* the value;
+  `Run Loop` replaces its variables. A keyword that returns nothing has no `store_as`.
+- **The `store_as` name** is written bare (`total`); strip `${}` if present.
+- **Nothing else writes the store.** A step without `store_as` returns its value and stores
+  nothing (Android's `VARS["last_text"]` is the runtime's own scratch, not a suite name).
 
 ## Condition
 
@@ -87,11 +87,11 @@ step's check `&&`-ed) or run it under `XCTContext.runActivity` and check
 - A `${list}` as the values gives only its first value, which then has to be `|` or JSON
   itself - a `Read Data` result (`a,b,c`) is not. When that element is a constant the suite
   never writes at run time, write its value into the script as a literal list; if the suite
-  also writes the name (`Read Data`, `Evaluate`), read it with `_var` when the loop starts.
+  also writes the name (`store_as`), read it with `_var` when the loop starts.
 
 ## Evaluate
 
-`Evaluate, total, ${a} + ${b} * 2`
+`Evaluate, ${a} + ${b} * 2, store_as=total`
 
 - Each `${x}` is replaced by its first value **as raw text** (unquoted): `"3" + "4"` becomes
   `3 + 4` = `7`. A non-numeric value becomes a bare name and fails unless a stored name.
@@ -107,11 +107,11 @@ the arithmetic; reject anything else.
 
 ## Date Evaluate
 
-`Date Evaluate, out, <date>, <expr>, [<format>]`
+`Date Evaluate, <date>, <expr>, [<format>], store_as=out`
 
 - `<date>` is read with the first of `%m/%d/%Y`, `%d/%m/%Y`, `%Y-%m-%d`, `%d-%m-%Y`,
   `%Y/%m/%d` that parses (so `04/05/2025` is April 5). Nothing else - no `today`, no time.
 - `<expr>` (lowercased): `+N day(s)` / `-N day(s)` - days only - or `today` / `now` (no
   change). Anything else fails.
 - No clock, no timezone: purely from `<date>`.
-- Output `strftime(<format>)`, default `%d %B` (`26 April`). **Appended** to `out`.
+- Output `strftime(<format>)`, default `%d %B` (`26 April`), stored under `out`.

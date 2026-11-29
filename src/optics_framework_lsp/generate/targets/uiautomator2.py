@@ -156,6 +156,7 @@ UNSUPPORTED: dict[str, str] = {
     "execute script": "runs an arbitrary script; nothing to translate",
     "invoke api": "needs an http runtime and a variable store the generated script has not got",
     "read data": "needs optics' csv query grammar reimplemented",
+    "assert text": "compares the text optics reads from an element, which the parse payload does not carry",
     "get screen elements": "returns data a generated script has nowhere to put",
     "get interactive elements": "returns data a generated script has nowhere to put",
     "start appium session": "uiautomator2 has no driver session; connect is the whole setup",

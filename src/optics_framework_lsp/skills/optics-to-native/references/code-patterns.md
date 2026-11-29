@@ -21,11 +21,8 @@ def _var(name):
         raise AssertionError("E0201 Element not found: %s" % name)
     return str(values[0])
 
-def _set(name, value):            # Evaluate, Run Loop, Read Data, Invoke API
+def _set(name, value):            # store_as, Run Loop
     VARS[name] = [str(value)]
-
-def _append(name, value):         # Date Evaluate
-    VARS.setdefault(name, []).append(str(value))
 ```
 
 ```swift
@@ -38,7 +35,6 @@ func v(_ name: String) -> String {
     XCTFail("E0201 Element not found: \(name)"); return ""
 }
 func set(_ name: String, _ value: String) { Self.store[name] = [value] }
-func append(_ name: String, _ value: String) { Self.store[name, default: []].append(value) }
 ```
 
 A step param `${name}` that is not a locator becomes `_var("name")` / `v("name")`.
@@ -210,7 +206,7 @@ def _date_evaluate(name, date, expression, fmt="%d %B"):
         if sign not in "+-" or not unit.startswith("day"):
             raise AssertionError("E0403 Unsupported date expression: %s" % expression)
         day += timedelta(days=int(n) if sign == "+" else -int(n))
-    _append(name, day.strftime(fmt or "%d %B"))
+    _set(name, day.strftime(fmt or "%d %B"))
 ```
 
 ```swift
@@ -231,7 +227,7 @@ func dateEvaluate(_ name: String, _ date: String, _ expression: String, _ format
         d = Calendar(identifier: .gregorian).date(byAdding: .day, value: sign == "+" ? n : -n, to: d)!
     }
     let out = DateFormatter(); out.dateFormat = format
-    append(name, out.string(from: d))
+    set(name, out.string(from: d))
 }
 ```
 

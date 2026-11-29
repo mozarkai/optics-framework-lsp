@@ -44,13 +44,10 @@ VAR = re.compile(r"\$\{([^}]+)\}")
 # $${name} is optics' escape for a literal ${name}, not a reference.
 EMBEDDED_VAR = re.compile(r"(?<!\$)\$\{([^}]+)\}")
 
-# Keywords that bind a name instead of reading one, and which params hold the names.
-# Taken from the optics-framework source: most store under the name in their first
-# param, while Run Loop takes variable/iterable pairs after its target module.
+# Keywords that bind a name in a param of their own, and which params hold the names. Every
+# other keyword binds one only through store_as; Run Loop takes variable/iterable pairs
+# after its target module.
 _DECLARES = {
-    "read data": slice(0, 1),
-    "evaluate": slice(0, 1),
-    "date evaluate": slice(0, 1),
     "run loop": slice(1, None, 2),
 }
 
@@ -327,9 +324,9 @@ def substitutes_at(step_name: str | None, count: int) -> set[int]:
     """The runner substitutes inside every param but declared names; these keywords do their own."""
     name = slug(step_name)
     if name == "evaluate":
-        return {1}  # the expression — `_compute_expression`
+        return {0}  # the expression — `_compute_expression`
     if name == "read data":
-        return {2}  # the query — `_resolve_query_vars`
+        return {1}  # the query — `_resolve_query_vars`
     if name == "condition":
         # Whatever is not a target is a condition, and `_resolve_condition` substitutes it.
         return set(range(count)) - module_args(step_name, count)

@@ -10,7 +10,7 @@ CATALOG = {
     "press element": Keyword(
         required=1, variadic=False, params=["element", "repeat"], defaults={"repeat": "'1'"}
     ),
-    "read data": Keyword(required=2, variadic=False, params=["input_element", "file_path"]),
+    "read data": Keyword(required=1, variadic=False, params=["file_path", "query"]),
     "scroll": Keyword(required=1, variadic=False, params=["direction", "event_name"]),
     "is element": Keyword(
         required=2, variadic=False, params=["element", "element_state", "timeout"]
@@ -20,7 +20,7 @@ CATALOG = {
 MODULES = (
     "module_name,module_step,param_1,param_2\n"
     "Login,Press Element,${btn}\n"
-    "Login,Read Data,serial_id,${env}\n"
+    "Login,Read Data,${env},store_as=serial_id\n"
 )
 TESTS = "test_case,test_step\nSmoke,Login\n"
 ELEMENTS = "element_name,element_id\nbtn,//a\nenv,ENV:X\n"
@@ -102,18 +102,12 @@ def test_condition_keeps_an_inverting_bang():
 
 def test_read_data_file_param_offers_data_files():
     data = ["data/users.csv", "data/config.json"]
-    items = _typing(MODULES, "Other,Read Data,${out},", ELEMENTS, data=data)
+    items = _typing(MODULES, "Other,Read Data,", ELEMENTS, data=data)
     assert [i.label for i in items] == data
 
-    # Param 0 names the variable to bind and param 2 is a query, so neither is a file.
-    # Existing names stay on offer at param 0: rebinding one is legal and Run Loop
-    # relies on it.
+    # Param 1 is a query, so not a file.
     assert "btn" in [
-        i.label for i in _typing(MODULES, "Other,Read Data,", ELEMENTS, data=data)
-    ]
-    assert "btn" in [
-        i.label
-        for i in _typing(MODULES, "Other,Read Data,${out},f.csv,", ELEMENTS, data=data)
+        i.label for i in _typing(MODULES, "Other,Read Data,f.csv,", ELEMENTS, data=data)
     ]
 
 

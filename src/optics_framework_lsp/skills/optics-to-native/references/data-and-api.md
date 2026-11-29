@@ -7,7 +7,7 @@ them refused - translate them with this file instead, writing the code from
 
 ## Read Data
 
-`Read Data, out, <source>, [<query>]`
+`Read Data, <source>, [<query>], store_as=out`
 
 **Source**
 

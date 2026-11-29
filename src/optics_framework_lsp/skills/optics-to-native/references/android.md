@@ -112,8 +112,8 @@ both; they are the only changes allowed to the helpers besides `POLL_INTERVAL`.
 - A literal param is a Python string: `'demo_user'`.
 - A locator param holding an element is `ELEMENTS['name']`.
 - A value param holding an element is that element's first value, inlined as a literal -
-  unless the suite also writes that name at run time (`Read Data`, `Evaluate`, `Run Loop`,
-  `Get Text`), in which case it is `_var('name')`, because the value changes.
+  unless the suite also writes that name at run time (`store_as`, `Run Loop`), in which
+  case it is `_var('name')`, because the value changes.
 - `ELEMENTS` keeps an element that is also written at run time (`profile_name`): `_var` falls
   back to its listed value until the suite writes one.
 - A run-time variable is `_var('name')` (from `references/code-patterns.md`) - `VARS` holds

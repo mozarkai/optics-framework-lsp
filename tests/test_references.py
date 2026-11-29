@@ -19,7 +19,7 @@ MODULES = (
     "module_name,module_step,param_1,param_2,param_3\n"
     "Open App,Launch App,,\n"                       # 2
     "Do Login,Press Element,${login_btn},\n"        # 3
-    "Do Login,Read Data,serial,data/users.csv\n"    # 4
+    "Do Login,Read Data,data/users.csv,store_as=serial\n"    # 4
     "Do Login,Press Element,${serial},\n"           # 5
     "Do Login,Invoke Api,auth.login,\n"             # 6
     "Guard,Execute Module,Do Login,\n"              # 7
@@ -46,7 +46,7 @@ ERRORS = "error_code,match_string\nE001,Crashed\n"
 CATALOG = {
     "press element": Keyword(1, False, ["element"]),
     "launch app": Keyword(0, False, []),
-    "read data": Keyword(2, False, ["input_element", "file_path"]),
+    "read data": Keyword(1, False, ["file_path", "query"]),
     "invoke api": Keyword(1, False, ["api_identifier"]),
     "run loop": Keyword(1, True, ["target"]),
 }

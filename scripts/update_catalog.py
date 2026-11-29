@@ -127,6 +127,9 @@ def signatures(package: Path) -> dict[str, dict]:
             # not callable, so `KeywordRegistry.register`'s `callable()` check skips it.
             if any(ast.unparse(d) == "DeprecationWarning" for d in fn.decorator_list):
                 continue
+            # A property's value is not callable, so the registry skips it too.
+            if any(ast.unparse(d) == "property" for d in fn.decorator_list):
+                continue
 
             found[fn.name.replace("_", " ").lower()] = _signature(fn)
 
@@ -148,8 +151,8 @@ def _signature(fn) -> dict:
         "params": names,
         "defaults": {names[pad + i]: ast.unparse(d) for i, d in enumerate(args.defaults)},
         "doc": ast.get_docstring(fn) or "",
-        # Unannotated keywords might still return.
-        "returns": fn.returns is None or ast.unparse(fn.returns) != "None",
+        # `@utils.stores_result` gives a keyword that returns a value its store_as param.
+        "returns": any(ast.unparse(d).endswith("stores_result") for d in fn.decorator_list),
     }
 
 

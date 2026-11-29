@@ -144,7 +144,7 @@ def test_clean_workspace_has_no_diagnostics():
 def test_read_data_declares_a_variable():
     found = _check(**{
         MODULES: "module_name,module_step,param_1,param_2\n"
-                 "M,Read Data,serial_id,${env_var}\n"
+                 "M,Read Data,${env_var},store_as=serial_id\n"
                  "M,Press Element,${serial_id}\n",
         ELEMENTS: "element_name,element_id\nenv_var,ENV:X\n",
     })
@@ -154,7 +154,7 @@ def test_read_data_declares_a_variable():
 def test_declaration_written_as_a_placeholder():
     found = _check(**{
         MODULES: "module_name,module_step,param_1,param_2,param_3\n"
-                 "M,Date Evaluate,${new_date},${today},+1 day\n"
+                 "M,Date Evaluate,${today},+1 day,store_as=${new_date}\n"
                  "M,Press Element,${new_date}\n",
         ELEMENTS: "element_name,element_id\ntoday,2020-01-01\n",
     })
@@ -250,7 +250,7 @@ def test_the_underscore_form_still_resolves_its_module_params():
 
 def test_extra_spaces_do_not_hide_a_declaration():
     # Read Data binds serial_id, so ${serial_id} below must not be element-not-found.
-    modules = SPACED + "M,Read  Data,serial_id,f.csv\nM,Press Element,${serial_id}\n"
+    modules = SPACED + "M,Read  Data,f.csv,store_as=serial_id\nM,Press Element,${serial_id}\n"
     assert "element-not-found" not in _codes(modules)
 
 
@@ -312,8 +312,8 @@ def test_an_embedded_ref_is_a_reference_wherever_the_runner_substitutes_it():
             "M,Press Element,${whole}\n"
             "M,Enter Text,${known},hello ${embedded_plain}\n"
             # Read Data's query, Evaluate's expression, Condition's condition: substituted.
-            "M,Read Data,out,f.csv,age == ${embedded_query}\n"
-            "M,Evaluate,total,${embedded_expr} + 1\n"
+            "M,Read Data,f.csv,age == ${embedded_query},store_as=out\n"
+            "M,Evaluate,${embedded_expr} + 1,store_as=total\n"
             "M,Condition,${embedded_cond} > 1,Target\n",
         ELEMENTS: "element_name,element_id\nknown,//a\nTarget,//b\n",
     })
@@ -341,7 +341,7 @@ def test_element_refs_yields_only_the_cells_the_runner_resolves():
 
     assert refs(
         "module_name,module_step,param_1,param_2,param_3\n"
-        "M,Read Data,${out},f.csv,age == ${q}\n"
+        "M,Read Data,f.csv,age == ${q},store_as=${out}\n"
     ) == ["q"]
     assert refs(
         "module_name,module_step,param_1,param_2\n"
@@ -378,8 +378,8 @@ def test_date_evaluate_reads_names_inside_its_expression_and_read_data_only_in_i
         parse_csv_sources([(
             MODULES,
             "module_name,module_step,param_1,param_2,param_3\n"
-            "M,Date Evaluate,${due},2025-04-25,+${typo} days\n"
-            "M,Read Data,${row},${dir}/people.csv,name == ${missing}\n",
+            "M,Date Evaluate,2025-04-25,+${typo} days,store_as=${due}\n"
+            "M,Read Data,${dir}/people.csv,name == ${missing},store_as=${row}\n",
         )]),
         CATALOG,
     )

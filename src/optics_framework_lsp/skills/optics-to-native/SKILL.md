@@ -99,5 +99,5 @@ would do step for step, and anything it cannot do is reported, never approximate
   and `Invoke API` are refused in the tables but translated with the references above.
   Every other keyword in `UNSUPPORTED` is refused, whatever it looks like it could become.
 - **Reproduce optics, quirks included.** Where the references note optics behaving oddly
-  (a condition's swallowed target error, `Date Evaluate` appending, a multi-row `Read Data`
+  (a condition's swallowed target error, a multi-row `Read Data`
   failing), the script does the same, so it passes and fails where optics would.

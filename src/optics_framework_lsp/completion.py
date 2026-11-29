@@ -59,7 +59,7 @@ _SECTION_KEYS = ("Test Cases", "Modules", "Elements")
 PARAM_KINDS: dict[str, dict[int, ParamKind]] = {
     "run loop": {0: "module"},
     "execute module": {0: "module"},
-    "read data": {1: "file"},
+    "read data": {0: "file"},
     "invoke api": {0: "api"},
 }
 
@@ -86,7 +86,7 @@ _LITERAL = {
     # An app the device knows, not a name the project defines.
     "app_activity", "app_identifier", "app_name", "app_package",
     # `date_evaluate`'s output format, a strftime string like `%d %B`.
-    "param4",
+    "output_format",
 }
 
 

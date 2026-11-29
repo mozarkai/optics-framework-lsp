@@ -105,15 +105,15 @@ def test_a_quoted_cell_is_measured_from_the_line_not_the_value():
 def test_a_data_file_and_an_api_identifier_are_strings():
     marked = _body(
         "module_name,module_step,param_1,param_2\n"
-        "M,Read Data,row,data/users.csv\n"
+        "M,Read Data,data/users.csv,store_as=row\n"
         "M,Invoke Api,auth.login,\n"
     )
-    assert marked[2:4] == [(2, "row", "variable"), (2, "data/users.csv", "string")]
+    assert marked[2:4] == [(2, "data/users.csv", "string"), (2, "row", "variable")]
     assert marked[-1] == (3, "auth.login", "string")
 
 
 def test_the_name_read_data_binds_reads_like_the_uses_of_it():
-    marked = _body("module_name,module_step,param_1,param_2\nM,Read Data,row,f.csv\nM,Sleep,${row}\n")
+    marked = _body("module_name,module_step,param_1,param_2\nM,Read Data,f.csv,store_as=row\nM,Sleep,${row}\n")
     assert [t for _, _, t in marked if t == "variable"] == ["variable", "variable"]
 
 
@@ -146,13 +146,13 @@ def test_a_framework_keyword_carries_the_defaultLibrary_modifier():
 
 def test_a_column_that_is_not_a_param_gets_no_token():
     """`read_modules` never hands that cell to the keyword, so it is inert text — and
-    the param after it still counts as param 1, not param 2."""
+    the param after it still counts as param 0, not param 1."""
     assert _body(
-        "module_name,module_step,param_1,notes,param_2\n"
-        "M,Read Data,serial,IGNORE ME,f.csv\n"
+        "module_name,module_step,notes,param_1,param_2\n"
+        "M,Read Data,IGNORE ME,f.csv,store_as=serial\n"
     ) == [
         (2, "M", "function"),
         (2, "Read Data", "method"),
-        (2, "serial", "variable"),
         (2, "f.csv", "string"),
+        (2, "serial", "variable"),
     ]

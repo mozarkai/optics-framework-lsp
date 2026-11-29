@@ -100,7 +100,7 @@ def test_a_clean_suite_reports_nothing():
 def test_a_variable_reference_reads_the_variable_store():
     modules = (
         "module_name,module_step,param_1,param_2\n"
-        "Open,Read Data,user,users.csv\n"
+        "Open,Read Data,users.csv,store_as=user\n"
         "Open,Enter Text,${Btn},${user}\n"
     )
     source = generate(_suite(**{"modules/modules.csv": modules}))["source"]
@@ -847,7 +847,7 @@ def test_an_undefined_reference_is_reported_and_no_script_is_written(target):
 @pytest.mark.parametrize("target", sorted(TARGETS))
 def test_a_name_bound_at_run_time_or_defined_is_not_an_undefined_reference(target):
     modules = MODULES + (
-        "Open,Read Data,user,users.csv\n"
+        "Open,Read Data,users.csv,store_as=user\n"
         "Open,Enter Text,${Btn},${user}\n"
         "Open,Enter Text,${Btn},${Label}\n"
     )

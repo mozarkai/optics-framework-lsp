@@ -22,7 +22,7 @@ do the same.
 
 - Only a **whole cell** `${name}` is resolved. `Hello ${name}` is the literal text.
 - `name` is looked up in the **elements**. Any other name is a variable bound at run time
-  (by `Read Data`, `Evaluate`, `Run Loop`, `Get Text`). A name neither defines is an error:
+  (by a `store_as=name` param or `Run Loop`). A name neither defines is an error:
   refuse the script.
 - In a **locator param** (`element`, `elements`) the element is passed whole: every
   locator it lists, tried in order.

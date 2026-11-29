@@ -20,7 +20,7 @@ CATALOG = {
     ),
     "sleep": Keyword(params=["duration"], required=1, variadic=False, defaults={}, doc=""),
     "read data": Keyword(
-        params=["name", "path"], required=2, variadic=False, defaults={}, doc="",
+        params=["path", "query"], required=1, variadic=False, defaults={"query": "''"}, doc="",
     ),
     # Variadic, and it binds every other param after its target — the one keyword whose
     # bound names are bare words rather than `${...}`.
@@ -66,7 +66,7 @@ def _codes(*sources):
 NAMED = (
     "Modules:\n"
     "  - M:\n"
-    '      - Read Data name="${row}" path="d.csv"\n'
+    '      - Read Data path="d.csv" store_as="${row}"\n'
     "      - Press Element ${row}\n"
     '      - Run Loop target="Other"\n'
     '      - Enter Text element="${missing}" text="hi"\n'
@@ -203,9 +203,7 @@ def test_a_condition_target_is_highlighted_as_a_module():
     assert ("!", "operator", 0) in marked
 
 def test_a_data_file_param_is_a_string_beside_the_name_it_binds():
-    """A bound name has to be written `${rows}` here: a bare one before any `${...}` is
-    swallowed into the keyword, so yaml can only ever declare in the braced form."""
-    text = "Modules:\n  - M:\n      - Read Data ${rows} data.csv\n"
+    text = "Modules:\n  - M:\n      - Read Data data.csv store_as=${rows}\n"
     marked = _marked(text, _ast((YAML_URI, text)))
     assert ("${rows}", "variable", 0) in marked and ("data.csv", "string", 0) in marked
 

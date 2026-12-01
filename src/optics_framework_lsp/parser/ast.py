@@ -9,17 +9,19 @@ from typing import Literal
 Span = tuple[int, int]
 
 IssueKind = Literal[
-    # A csv's shape. Two of these are inherently tabular; the third is not, but a
-    # yaml file cannot have a whitespace-only line that means anything.
-    "csv-whitespace-line",
-    "csv-too-few-columns",
-    "csv-too-many-columns",
+    # A csv's shape. The reader pads a short row and continues the last column over a long
+    # one, so only a header it cannot read is a fault.
+    "csv-misnamed-elements-header",
+    # A blank param cell before a filled one: `modules_from_rows` skips it, so the later
+    # params each move up a place.
+    "csv-blank-param-cell",
+    # popup_rules.json: `read_popup_rules` stops the run with E0501 on a file it cannot read.
+    "popup-rules-invalid",
     # A yaml's shape. Every one of these loads as silence rather than as an error:
     # the reader logs and carries on, so the run fails somewhere else entirely.
     "yaml-parse-error",
     "yaml-section-key-case",
     "yaml-section-shape",
-    "yaml-step-not-a-string",
     # Raised by `_unresolved` rather than by the parser: only the catalog can tell
     # `Sleep 5`, which never runs, from `Launch App`, which is a real paramless keyword.
     "yaml-error-definitions-unread",
@@ -103,6 +105,16 @@ class Block:
 
 
 @dataclass(slots=True)
+class PopupRuleRef:
+    """A popup rule whose action runs a module, which has to exist when the popup comes up."""
+
+    name: str
+    uri: str
+    row: int
+    module: str
+
+
+@dataclass(slots=True)
 class AST:
     # What each file's contents made it, by uri. A file missing from here matched none
     # of the kinds, so the framework ignores it too — and a caller needs to say so
@@ -119,6 +131,7 @@ class AST:
     # Plain data rather than nodes: a caller stores and re-emits these, so it needs the
     # values, not their line numbers. Shaped as `read_api_data` reads them.
     api_collections: dict[str, dict] = field(default_factory=dict)
+    popup_rules: list[PopupRuleRef] = field(default_factory=list)
     issues: list[SourceIssue] = field(default_factory=list)
 
 

@@ -16,6 +16,7 @@ from pathlib import Path
 import yaml
 
 from .. import keywords as catalog
+from ..keyword_catalog import named_at, stored_name
 from ..parser import parse_sources
 from ..validation import undefined
 from ..parser.ast import AST, Block
@@ -156,24 +157,24 @@ _REFERENCE = re.compile(r"\$\{([^}]+)\}")
 _LOCATOR_PARAMS = {"element", "elements"}
 
 
-_NAMED = re.compile(r"(?<![=!<>])=(?!=)")
-
-
 def _slots(step) -> tuple[list[tuple[str, str | None]], list[str]]:
     """Mirrors the runner's `method(*positional, **named)`; an unfilled slot is None so the
     target's default applies."""
     names = catalog.KEYWORDS.get((step.step_name or "").strip().lower(), {}).get("params", [])
     cells = [param.strip() for param in step.params]
-    named = [c for c in cells if not c.startswith(("/", "(")) and _NAMED.search(c)]
-    filled = dict(enumerate(c for c in cells if c not in named))
+    # A `key=` names a slot only when the keyword has that param; `text=Login` is a locator.
+    by_name = named_at(names, cells)
+    filled = dict(enumerate(c for i, c in enumerate(cells) if i not in by_name and stored_name(c) is None))
+    by_position = set(filled)
     rejected: list[str] = []
-    for key, value in (map(str.strip, c.split("=", 1)) for c in named):
-        if key not in names:
-            rejected.append(f"has no param {key}")
-        elif names.index(key) in filled:
-            rejected.append(f"is given {key} twice")
+    if any(stored_name(c) is not None for c in cells):
+        rejected.append("uses store_as, and a generated script does not keep the value")
+    for i, key in by_name.items():
+        # By position and by name fails the bind; a name written twice takes the last.
+        if names.index(key) in by_position:
+            rejected.append(f"is given {key} twice, which optics rejects")
         else:
-            filled[names.index(key)] = value
+            filled[names.index(key)] = cells[i].split("=", 1)[1].strip()
     size = max(filled, default=-1) + 1
     return [(names[i] if i < len(names) else "", filled.get(i)) for i in range(size)], rejected
 
@@ -235,7 +236,7 @@ def _step(step, uri, modules, ids, elements, unusable, values, missing, backend,
         findings.append(
             _finding(
                 uri, step.row, "invalid-param",
-                f"'{raw}' {'; '.join(rejected)}, which optics rejects",
+                f"'{raw}' {'; '.join(rejected)}",
             )
         )
         return []

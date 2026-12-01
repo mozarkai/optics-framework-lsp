@@ -9,7 +9,7 @@ from lsprotocol.types import Position, Range, TextEdit
 
 from . import yaml_cursor
 from .completion import Cursor, param_symbol, yaml_symbol_at
-from .keyword_catalog import Catalog, slots, slug
+from .keyword_catalog import Catalog, free_count, slots, slug
 from .parser import is_yaml
 from .parser.ast import Span, Step
 from .parser.csv_parser import filled_params, sheet, spans
@@ -70,8 +70,9 @@ def _in_row(
     step = fields[step_at] if step_at is not None and step_at < len(fields) else ""
 
     filled = filled_params(fields, headers)
-    runs = runs_at(step, len(filled))
-    binds = declares_at(step, len(filled))
+    given = free_count([fields[column] for column in filled])
+    runs = runs_at(step, given)
+    binds = declares_at(step, given)
     bound = slots(step, [fields[column] for column in filled], catalog)
 
     for column, (start, end) in enumerate(places):
@@ -119,8 +120,8 @@ def _in_yaml_params(
     uri: str, step: Step, catalog: Catalog | None, kind: str, name: str
 ) -> Iterator[_Place]:
     """`_in_param` over a step read whole, where a param's slot comes from its name."""
-    runs = runs_at(step.step_name, len(step.params))
-    binds = declares_at(step.step_name, len(step.params))
+    runs = runs_at(step.step_name, free_count(step.params))
+    binds = declares_at(step.step_name, free_count(step.params))
     bound = slots(step.step_name, step.params, catalog)
 
     for (slot, value), cell, span in zip(bound, step.params, step.param_spans):

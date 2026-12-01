@@ -49,12 +49,8 @@ def test_a_row_missing_either_column_never_matches():
     ]
 
 
-def test_recognising_the_file_turns_on_the_csv_hygiene_checks():
-    # An unrecognised csv is skipped before these run, so this only works now.
-    assert _codes("E001,Crashed,,\n   \nE002,Timed out,,,extra\n") == [
-        (3, "csv-whitespace-line"),
-        (4, "csv-too-many-columns"),
-    ]
+def test_a_whitespace_line_and_an_extra_cell_are_not_faults():
+    assert _codes("E001,Crashed,,\n   \nE002,Timed out,,,extra\n") == []
 
 
 def test_each_code_is_a_symbol_showing_what_it_matches():

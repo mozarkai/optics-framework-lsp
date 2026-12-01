@@ -14,6 +14,7 @@ from pathlib import Path
 from .keyword_catalog import CATALOG, Catalog
 from .parser.ast import AST
 from .parser import SUITE, parse_sources
+from .parser.popup_parser import is_popup_rules
 from .validation import ERROR, SOURCE, WARNING, validate
 
 _SEVERITY = {ERROR: "error", WARNING: "warning"}
@@ -125,7 +126,7 @@ def walk(root: Path) -> list[tuple[str, str]]:
     for parent, folders, files in root.walk():
         folders[:] = sorted(folder for folder in folders if not folder.startswith("."))
         for name in sorted(files):
-            if name.lower().endswith(SUITE):
+            if name.lower().endswith(SUITE) or is_popup_rules(name):
                 path = parent / name
                 found.append((str(path.relative_to(root)), path.read_text(errors="replace")))
     return found

@@ -11,8 +11,8 @@ defaults — look them up.
 
 ## Documentation
 
-- Keyword reference: https://mozarkai.github.io/optics-framework/api_reference/action_keywords/
-- Full documentation: https://mozarkai.github.io/optics-framework/
+- Keyword reference: https://optics-framework.org/docs/reference/keywords/
+- Full documentation: https://optics-framework.org/docs/
 
 ## What a suite is
 
@@ -52,11 +52,11 @@ Every name resolves project-wide: a module defined in one file is callable from 
 whatever format either is in, and a rename that misses one cell changes what runs instead of
 failing loudly.
 
-## Writing YAML, and its three traps
+## Writing YAML, and its two traps
 
 YAML is a real peer of CSV at run time, but it is undocumented, no sample ships in one, and
 `optics init` never writes one. Prefer CSV unless the project is already YAML. If you do write
-YAML, these three all fail *silently* — the reader logs and carries on with an empty section, so
+YAML, these two fail *silently* — the reader logs and carries on with an empty section, so
 the run fails somewhere that says nothing about the cause:
 
 1. **A param holding a space has to be quoted.** The params are whitespace-split after YAML
@@ -65,9 +65,6 @@ the run fails somewhere that says nothing about the cause:
    (`//button[@id="save"]`) are not around the whole value, so they stay.
 2. **Section keys are read with the case intact** — exactly `Test Cases`, `Modules`, `Elements`.
    Writing `test_cases:` still gets the file classified as test cases, and then read as empty.
-3. **`Test Cases` and `Modules` must be lists of single-key mappings.** Written as a plain
-   mapping, the load dies with `AttributeError: 'str' object has no attribute 'items'`.
-
 One further limit: **error definitions have no YAML form at all** — they must be a CSV.
 
 A step's keyword name ends where the keyword catalogue says it does, so a literal first param

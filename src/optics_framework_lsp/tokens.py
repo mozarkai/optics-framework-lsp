@@ -9,7 +9,7 @@ from collections.abc import Iterator
 
 from . import yaml_cursor
 from .completion import PARAM_KINDS, PARAM_VALUES
-from .keyword_catalog import Catalog, slug
+from .keyword_catalog import Catalog, free_count, slug
 from .parser import is_yaml
 from .parser.ast import AST, Span
 from .parser.csv_parser import filled_params, spans
@@ -86,6 +86,7 @@ def _row(
     step_at = headers.index("module_step") if "module_step" in headers else None
     step = slug(fields[step_at]) if step_at is not None and step_at < len(fields) else ""
     params = filled_params(fields, headers)
+    given = free_count([fields[column] for column in params])
 
     for column, (start, end) in enumerate(places):
         cell = fields[column] if column < len(fields) else ""
@@ -108,7 +109,7 @@ def _row(
         elif header == "error_code":
             yield start, end - start, "enumMember", 0
         elif column in params:
-            yield from _params(cell, start, params.index(column), step, catalog, modules)
+            yield from _params(cell, start, params.index(column), step, catalog, modules, count=given)
 
 
 def _encode(found: list[tuple[int, int, int, str, int]], lines: list[str]) -> list[int]:
@@ -185,7 +186,7 @@ def _yaml(text: str, ast: AST, uri: str, catalog: Catalog) -> list[int]:
                         (step.row - 1, *token)
                         for token in _params(
                             step.params[i], span[0], i, name, catalog, modules,
-                            count=len(step.params),
+                            count=free_count(step.params),
                         )
                     ]
 

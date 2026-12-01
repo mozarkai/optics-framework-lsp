@@ -1,3 +1,4 @@
+from lsprotocol.types import DiagnosticSeverity
 import importlib.util
 import os
 import subprocess
@@ -15,7 +16,7 @@ REPO = Path(__file__).resolve().parent.parent
 
 def test_the_shipped_table_is_the_real_signatures():
     """No install needed — this is the point of hardcoding."""
-    assert len(CATALOG) == 52
+    assert len(CATALOG) == 61
     assert OPTICS_VERSION
 
     press = CATALOG["press element"]
@@ -65,6 +66,8 @@ def test_a_deprecationwarning_decorator_excludes_a_keyword(tmp_path):
             "    def kept(self, element): pass\n"
             "    @DeprecationWarning\n"
             "    def dropped(self, element): pass\n"
+            "    @property\n"
+            "    def modules(self): pass\n"
         )
 
     _facade_source(tmp_path)
@@ -72,6 +75,8 @@ def test_a_deprecationwarning_decorator_excludes_a_keyword(tmp_path):
     found = _generator().signatures(tmp_path / "optics_framework")
     assert "kept" in found
     assert "dropped" not in found
+    # A property evaluates to its value, which the registry's callable() check refuses.
+    assert "modules" not in found
 
 
 def _facade_source(root, names=("press_element_with_index", "quit")):
@@ -187,11 +192,13 @@ def test_a_param_given_twice_is_reported():
         "module_name,module_step,param_1,param_2,param_3\nM,Press Element,${f},opt0=2,opt0=3\n"
     ) if d.code == "keyword-param-repeated"]
     assert "more than once" in by_name.message
+    assert by_name.severity == DiagnosticSeverity.Warning, "optics takes the last value and runs"
 
     (both_ways,) = [d for d in _check(
         "module_name,module_step,param_1,param_2,param_3\nM,Press Element,${f},2,opt0=3\n"
     ) if d.code == "keyword-param-repeated"]
     assert "by position and by name" in both_ways.message
+    assert both_ways.severity == DiagnosticSeverity.Error, "the bind fails"
 
 
 def test_variadic_keyword_accepts_any_count():

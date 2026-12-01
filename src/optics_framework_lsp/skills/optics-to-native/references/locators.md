@@ -22,7 +22,7 @@ in this order - the first rule that fits wins:
 | text_only | asks for text detection, and a script has no OCR |
 | image | an image template - no native query matches one |
 | css | a native accessibility tree has no CSS |
-| id | the `id:` prefix is claimed by no strategy, even in optics |
+| id | the `id:` prefix is an xpath over the id attributes in optics, which the generator does not translate |
 
 ## Per target
 

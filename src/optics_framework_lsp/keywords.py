@@ -1,10 +1,10 @@
 # GENERATED — do not edit. Run `python scripts/update_catalog.py` to refresh.
 #
-# Keyword signatures read from optics-framework 1.11.1. `required` counts the leading
+# Keyword signatures read from optics-framework 1.11.7. `required` counts the leading
 # positional params with no default; `variadic` means the keyword takes `*args`, so any
 # number of params is legal.
 
-OPTICS_VERSION = '1.11.1'
+OPTICS_VERSION = '1.11.7'
 
 KEYWORDS: dict[str, dict] = {
     'assert equality': {
@@ -13,7 +13,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['output', 'expression', 'event_name'],
         'defaults': {'event_name': 'None'},
         'returns': True,
-        'doc': 'Compares two values for equality. Both values are resolved from session\nelements if they are ``${variable}`` references before comparison.\n\n:param output: The actual value or ``${variable}`` reference.\n:param expression: The expected value or ``${variable}`` reference.\n:param event_name: The name of the event associated with the comparison, if any.\n:return: True if equal, False otherwise.',
+        'doc': 'Compares two values for equality. Both values are resolved from session\nelements if they are ``${variable}`` references before comparison.\n\n:param output: The actual value or ``${variable}`` reference.\n:param expression: The expected value or ``${variable}`` reference.\n:param event_name: The name of the event associated with the comparison, if any.\n:return: True when the values are equal; otherwise the step fails.',
     },
     'assert presence': {
         'required': 1,
@@ -21,7 +21,15 @@ KEYWORDS: dict[str, dict] = {
         'params': ['elements', 'timeout_str', 'rule', 'event_name', 'fail'],
         'defaults': {'timeout_str': "'30'", 'rule': "'any'", 'event_name': 'None', 'fail': 'True'},
         'returns': True,
-        'doc': 'Asserts the presence of elements -- anywhere in the page/DOM, visible or not.\n\n:param elements: Comma-separated string of elements to check (Image templates, OCR templates, or XPaths).\n:param timeout_str: The time to wait for the elements in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the assertion, if any.\n:param fail: If True, raise on failure; if False, return False instead. A suite writes\n    this as text, and ``False`` is read case-insensitively.\n:return: True if the rule is satisfied, False otherwise.',
+        'doc': 'Asserts the presence of elements -- anywhere in the page/DOM, visible or not.\n\n:param elements: Elements separated by "|" to check (Image templates, OCR templates, or XPaths);\n    in an XPath or CSS locator, a "|" inside quotes, brackets or parentheses belongs to it.\n:param timeout_str: The time to wait for the elements in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the assertion, if any.\n:param fail: If True, raise on failure; if False, return False instead. A suite writes\n    this as text, and ``False`` is read case-insensitively.\n:return: True if the rule is satisfied, False otherwise.',
+    },
+    'assert text': {
+        'required': 2,
+        'variadic': False,
+        'params': ['element', 'expected', 'timeout', 'event_name'],
+        'defaults': {'timeout': "'10'", 'event_name': 'None'},
+        'returns': False,
+        'doc': "Waits until the element's text, or a field's value, equals ``expected``, failing the step if it never does.\n\n:param element: The element to read (Text, XPath or CSS locator).\n:param expected: The text to expect. Surrounding spaces are ignored on both sides; with an ``@:``\n    prefix it is compared without the prefix and both texts are masked in the error.\n:param timeout: The time to wait for the text in seconds.\n:param event_name: The name of the event associated with the check, if any.",
     },
     'assert visibility': {
         'required': 1,
@@ -29,7 +37,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['elements', 'timeout_str', 'rule', 'event_name', 'fail'],
         'defaults': {'timeout_str': "'30'", 'rule': "'any'", 'event_name': 'None', 'fail': 'True'},
         'returns': True,
-        'doc': 'Asserts that elements are actually rendered/visible on screen right now -- distinct\nfrom :meth:`assert_presence`, which reports found even for elements that exist in\nthe page/DOM but are off-screen (e.g. not yet scrolled into view).\n\n:param elements: Comma-separated string of elements to check (Image templates, OCR templates, or XPaths).\n:param timeout_str: The time to wait for the elements to become visible, in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the assertion, if any.\n:param fail: If True, raise on failure; if False, return False instead. A suite writes\n    this as text, and ``False`` is read case-insensitively.\n:return: True if the rule is satisfied, False otherwise.',
+        'doc': 'Asserts that elements are actually rendered/visible on screen right now -- distinct\nfrom :meth:`assert_presence`, which reports found even for elements that exist in\nthe page/DOM but are off-screen (e.g. not yet scrolled into view).\n\n:param elements: Elements separated by "|" to check (Image templates, OCR templates, or XPaths);\n    in an XPath or CSS locator, a "|" inside quotes, brackets or parentheses belongs to it.\n:param timeout_str: The time to wait for the elements to become visible, in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the assertion, if any.\n:param fail: If True, raise on failure; if False, return False instead. A suite writes\n    this as text, and ``False`` is read case-insensitively.\n:return: True if the rule is satisfied, False otherwise.',
     },
     'capture pagesource': {
         'required': 0,
@@ -61,7 +69,15 @@ KEYWORDS: dict[str, dict] = {
         'params': [],
         'defaults': {},
         'returns': False,
-        'doc': 'Tears down the active driver session and flushes all pending events.\n\nBehaviour depends on the configured driver: WebDriver-based drivers\n(Appium, Selenium) call quit(); Playwright closes the page, context,\nand browser; BLE closes the serial port. All variants flush pending\nEventSDK events and release the driver reference.',
+        'doc': 'Tears down the active driver session and flushes all pending events.\n\nBehaviour depends on the configured driver: WebDriver-based drivers\n(Appium, Selenium) call quit(); Playwright closes the page, context,\nand browser; BLE releases held input and closes the serial port. All variants flush pending\nEventSDK events and release the driver reference.',
+    },
+    'close window': {
+        'required': 0,
+        'variadic': False,
+        'params': ['title', 'event_name'],
+        'defaults': {'title': 'None', 'event_name': 'None'},
+        'returns': False,
+        'doc': 'Closes a window of the app, or a browser tab.\n\n:param title: The title of the window, or a part of it, as Switch Window matches it. Without it, the window in use closes.\n:param event_name: The event triggering the close, if any.',
     },
     'condition': {
         'required': 0,
@@ -109,7 +125,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['text', 'event_name'],
         'defaults': {'event_name': 'None'},
         'returns': False,
-        'doc': 'Enter text using the keyboard.\n\n:param text: The text to be entered.\n:param event_name: The event triggering the input.',
+        'doc': 'Type text into the element that has focus, without waiting for it to accept input.\n\nTo type into a known field, use ``enter_text`` with its locator; on the web it waits until the field accepts input.\n\n:param text: The text to be entered.\n:param event_name: The event triggering the input.',
     },
     'enter text using keyboard': {
         'required': 1,
@@ -126,6 +142,14 @@ KEYWORDS: dict[str, dict] = {
         'defaults': {},
         'returns': True,
         'doc': 'Evaluates an expression and stores the result in session.elements.\n\n:param param1: Variable name to store the result under, e.g. ``${result}``.\n:param param2: Expression to evaluate; ``${var}`` refs are substituted first,\n    then run through a restricted eval (arithmetic, comparisons, ternary).\n:return: The evaluated result (also stored as a string in session.elements).',
+    },
+    'execute main script': {
+        'required': 1,
+        'variadic': False,
+        'params': ['script'],
+        'defaults': {},
+        'returns': True,
+        'doc': 'Run JavaScript in the main process of an Electron app that the Playwright driver started.\n\n:param script: An expression, or the body of an async function that uses ``return``; ``electron`` is in scope.\n:return: The value of the script.',
     },
     'execute module': {
         'required': 1,
@@ -159,6 +183,14 @@ KEYWORDS: dict[str, dict] = {
         'returns': True,
         'doc': 'Gets the version of the application.\n\n:param app_package: The app package/bundle ID to check, or the current app if None.\n:return: The version of the application, or None if not available.',
     },
+    'get dialog message': {
+        'required': 0,
+        'variadic': False,
+        'params': [],
+        'defaults': {},
+        'returns': True,
+        'doc': 'The message of the last dialog that came, or None.',
+    },
     'get driver session id': {
         'required': 0,
         'variadic': False,
@@ -173,7 +205,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['filter_config', 'compact'],
         'defaults': {'filter_config': 'None', 'compact': 'False'},
         'returns': True,
-        'doc': 'Retrieves a list of interactive elements on the current screen.\n\nXPath and text fields are converted to one-line, CSV-friendly form (newlines\nas \\n, tabs as \\t, etc.) so output can be pasted into elements.csv or similar.\nOn Appium sources, element bounds are returned in the screenshot\'s pixel space.\n\n:param filter_config: Optional list of filter types (e.g., ["buttons", "inputs"]).\n:param compact: When True, return only actionable elements (labels folded in,\n    with an ``act`` list) plus standalone visible text (``act: []``), as\n    ``{i, label, cls, bounds:[x1,y1,x2,y2], act, rid?, loc?}`` (``loc``: a unique web\n    locator). Implemented by the Appium and Playwright page sources; sources without it return their full list.\n:return: A list of interactive elements.',
+        'doc': 'Retrieves a list of interactive elements on the current screen.\n\nXPath and text fields are converted to one-line, CSV-friendly form (newlines\nas \\n, tabs as \\t, etc.) so output can be pasted into elements.csv or similar.\nOn Appium sources, element bounds are returned in the screenshot\'s pixel space.\n\n:param filter_config: Optional list of filter types (e.g., ["buttons", "inputs"]).\n:param compact: When True, return only actionable elements (labels folded in,\n    with an ``act`` list) plus standalone visible text (``act: []``), as\n    ``{i, label, cls, bounds:[x1,y1,x2,y2], act, rid?, rid_attr?, loc?, offscreen?}`` (``loc``: a web\n    locator matching only that element; ``offscreen``: in the page but scrolled out of\n    view). Implemented by the Appium, Appium web and Playwright page sources; sources\n    without it return their full list.\n:return: A list of interactive elements.',
     },
     'get screen elements': {
         'required': 0,
@@ -189,7 +221,15 @@ KEYWORDS: dict[str, dict] = {
         'params': ['element', 'index', 'aoi_x', 'aoi_y', 'aoi_width', 'aoi_height'],
         'defaults': {'index': "'0'", 'aoi_x': "'0'", 'aoi_y': "'0'", 'aoi_width': "'100'", 'aoi_height': "'100'"},
         'returns': True,
-        'doc': 'Get the text from a specified element.\n\n:param element: The target element (Image template, OCR template, or XPath).\n:param index: Index of the element if multiple matches are found.\n:param aoi_x: X percentage of Area of Interest top-left corner (0-100). Default: 0.\n:param aoi_y: Y percentage of Area of Interest top-left corner (0-100). Default: 0.\n:param aoi_width: Width percentage of Area of Interest (0-100). Default: 100.\n:param aoi_height: Height percentage of Area of Interest (0-100). Default: 100.\n:return: The text from the element or None if not supported.',
+        'doc': 'Get the text from a specified element.\n\n:param element: The target element (XPath, text, or a CSS/DOM XPath locator in a web page).\n:param index: Index of the element if multiple matches are found.\n:param aoi_x: X percentage of Area of Interest top-left corner (0-100). Default: 0.\n:param aoi_y: Y percentage of Area of Interest top-left corner (0-100). Default: 0.\n:param aoi_width: Width percentage of Area of Interest (0-100). Default: 100.\n:param aoi_height: Height percentage of Area of Interest (0-100). Default: 100.\n:return: The text from the element or None for an OCR or image match.',
+    },
+    'get window titles': {
+        'required': 0,
+        'variadic': False,
+        'params': [],
+        'defaults': {},
+        'returns': True,
+        'doc': "Gets the titles of the app's windows, or of the browser's tabs, the one in use first.\n\n:return: The window titles.",
     },
     'go back': {
         'required': 0,
@@ -198,6 +238,14 @@ KEYWORDS: dict[str, dict] = {
         'defaults': {'event_name': 'None'},
         'returns': False,
         'doc': 'Go back one screen: browser history on the web, the back button on a phone.',
+    },
+    'handle dialogs': {
+        'required': 0,
+        'variadic': False,
+        'params': ['answer', 'text'],
+        'defaults': {'answer': "'dismiss'", 'text': 'None'},
+        'returns': False,
+        'doc': 'Answer the alert, confirm and prompt dialogs that come next. Until this keyword runs, dialogs are dismissed.\n\n:param answer: ``accept`` or ``dismiss``.\n:param text: The text a prompt dialog gets when it is accepted.',
     },
     'initialise setup': {
         'required': 0,
@@ -221,7 +269,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['element', 'element_state', 'timeout', 'event_name'],
         'defaults': {'event_name': 'None'},
         'returns': False,
-        'doc': 'Checks if the specified element is in a given state (e.g., Enabled/Disabled/Visible/Invisible).\n\n:param element: The element to be checked (Image template, OCR template, or XPath).\n:param element_state: The state to verify (visible, invisible, enabled, disabled).\n:param timeout: The time to wait for the element in seconds.\n:param event_name: The name of the event associated with the check, if any.',
+        'doc': 'Checks if the specified element is in a given state, failing the step if it is not.\n\n:param element: The element to be checked (Image template, OCR template, or XPath).\n:param element_state: The state to verify (visible, invisible, enabled, disabled, checked, unchecked).\n    On the web, an element marked ``aria-disabled="true"`` counts as disabled and\n    ``aria-checked`` counts for checked.\n:param timeout: Seconds to wait for the element to show (visible) or to go (invisible).\n:param event_name: The name of the event associated with the check, if any.',
     },
     'launch app': {
         'required': 0,
@@ -325,7 +373,7 @@ KEYWORDS: dict[str, dict] = {
         'params': ['direction', 'event_name'],
         'defaults': {'event_name': 'None'},
         'returns': False,
-        'doc': 'Scroll the current view one step in a direction.\n\n``direction`` names the way you move through the content: "down" reveals content\nfurther down. Every driver supports up/down; left/right work only on Selenium\n(Appium logs and ignores them, Playwright treats anything but "down" as up). The\nkeyword succeeds whether or not the view actually moved.\n\n:param direction: up or down (left/right on Selenium only).\n:param event_name: The event triggering the scroll.',
+        'doc': 'Scroll the current view one step in a direction.\n\n``direction`` names the way you move through the content: "down" reveals content\nfurther down. The keyword succeeds whether or not the view actually moved.\n\n:param direction: up, down, left or right.\n:param event_name: The event triggering the scroll.',
     },
     'scroll from element': {
         'required': 3,
@@ -407,6 +455,22 @@ KEYWORDS: dict[str, dict] = {
         'returns': False,
         'doc': 'Swipe in a specified direction until an element appears.\n\n:param element: The target element (Image template, OCR template, or XPath).\n:param direction: The swipe direction (up, down, left, right).\n:param timeout: Timeout until element search is performed.\n:param event_name: The event triggering the swipe.',
     },
+    'switch window': {
+        'required': 1,
+        'variadic': False,
+        'params': ['title', 'timeout', 'event_name'],
+        'defaults': {'timeout': "'10'", 'event_name': 'None'},
+        'returns': False,
+        'doc': 'Acts on another window of the app, or another browser tab, from this step on.\n\nThe window title must be ``title``, or be the only title that holds it, ignoring case.\nThe step waits up to ``timeout`` seconds for the window to open. On a desktop app,\nevery window is already on the screen that the keywords read; the step brings this one to the front.\n\n:param title: The title of the window, or a part of it.\n:param timeout: The seconds to wait for the window.\n:param event_name: The event triggering the switch, if any.',
+    },
+    'upload file': {
+        'required': 2,
+        'variadic': False,
+        'params': ['element', 'paths', 'index', 'event_name'],
+        'defaults': {'index': "'0'", 'event_name': 'None'},
+        'returns': False,
+        'doc': 'Give files to a file field, or to the file chooser that an element opens when pressed.\n\n:param element: The file field, its label, or the element that opens the file chooser.\n:param paths: One file, or several files split by ``|``, from the project folder.\n:param index: Index of the element if multiple matches are found.\n:param event_name: The event triggering the upload.',
+    },
     'validate element': {
         'required': 1,
         'variadic': False,
@@ -421,6 +485,16 @@ KEYWORDS: dict[str, dict] = {
         'params': ['elements', 'timeout', 'rule', 'event_name'],
         'defaults': {'timeout': "'30'", 'rule': "'any'", 'event_name': 'None'},
         'returns': True,
-        'doc': 'Verifies the specified screen by checking element presence.\n\n:param elements: Comma-separated string of elements to verify (Image templates, OCR templates, or XPaths).\n:param timeout: The time to wait for verification in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the verification, if any.',
+        'doc': 'Waits for elements and returns whether they appeared, without failing the step.\n\nUse ``assert_presence`` when a missing element must fail the test.\n\n:param elements: Elements separated by "|" to verify (Image templates, OCR templates, or XPaths).\n:param timeout: The time to wait for verification in seconds.\n:param rule: The rule for verification ("any" or "all").\n:param event_name: The name of the event associated with the verification, if any.',
+    },
+    'wait for download': {
+        'required': 0,
+        'variadic': False,
+        'params': ['file_name', 'timeout'],
+        'defaults': {'file_name': 'None', 'timeout': "'30'"},
+        'returns': True,
+        'doc': "Wait for a download and save it in the execution output's downloads folder.\n\n:param file_name: A part of the file name to wait for; any download when left out.\n:param timeout: Seconds to wait.\n:return: The path of the saved file.",
     },
 }
+
+FACADE_ONLY = ('press element with index', 'quit')

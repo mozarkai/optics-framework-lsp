@@ -156,3 +156,10 @@ def test_a_column_that_is_not_a_param_gets_no_token():
         (2, "serial", "variable"),
         (2, "f.csv", "string"),
     ]
+
+
+def test_a_run_loop_count_is_not_a_bound_name_and_a_pair_is():
+    pairs = _body("module_name,module_step,param_1,param_2,param_3\nM,Run Loop,Helper,row,${items}\nM,Sleep,${row}\n")
+    assert [t for _, _, t in pairs if t == "variable"] == ["variable", "variable", "variable"]
+    count = _body("module_name,module_step,param_1,param_2\nM,Run Loop,Helper,3\n")
+    assert [covered for _, covered, _ in count] == ["M", "Run Loop", "Helper"]

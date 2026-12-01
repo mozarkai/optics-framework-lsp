@@ -16,6 +16,7 @@ EXTENSION = ".py"
 RESERVED = {"main", "sys", "time", "u2", "d"} | set(keyword.kwlist)
 
 from ..locators import REFUSED, kind
+from ..refused import NO_NATIVE_FORM
 
 
 def func_name(text: str) -> str:
@@ -126,7 +127,7 @@ EMIT: dict[str, tuple[int, object]] = {
         3, lambda p: [f"assert _wait(d, {_els(p)}, {_to(p, 1, '10')}, {_or(p, 2, repr('all'))})"]
     ),
     "validate screen": (3, lambda p: [f"_record(_wait(d, {_els(p)}, {_to(p, 1)}, {_rule(p, 2)}))"]),
-    "is element": (3, lambda p: [f"_is(d, {p[0]}, {p[1]}, {_to(p, 2)})"]),
+    "is element": (3, lambda p: [f"assert _is(d, {p[0]}, {p[1]}, {_to(p, 2)})"]),
     "assert equality": (2, _one("assert {0} == {1}")),
     # movement
     "scroll": (1, _one("d.swipe_ext({0})")),
@@ -149,6 +150,7 @@ EMIT: dict[str, tuple[int, object]] = {
 # Why a keyword produces no code. These reach the caller's report verbatim, so each says
 # what would have to change rather than only that it did not work.
 UNSUPPORTED: dict[str, str] = {
+    **NO_NATIVE_FORM,
     "condition": "branch targets are not in the parse payload; expose them and this emits an if",
     "run loop": "loop target and count are not in the parse payload",
     "date evaluate": "parameter semantics are not exposed by parse",
@@ -235,12 +237,46 @@ def _at(d, value, index):
     return pick(last)[index]
 
 
+def _locator_end(text, start):
+    """Where the locator at `start` ends. An xpath or `css=` one runs past a `|` inside quotes,
+    brackets or parentheses, as `split_locators` reads it; plain text ends at the next `|`."""
+    head = text[start:].lstrip().lower()
+    if not head.startswith(("/", "(", "xpath=", "css=")):
+        end = text.find("|", start)
+        return len(text) if end < 0 else end
+    escapes = not head.startswith(("/", "(", "xpath="))
+    depth, quote, i = 0, "", start
+    while i < len(text):
+        char = text[i]
+        if escapes and char == "\\\\":
+            i += 2
+            continue
+        if char == "|" and depth == 0 and not quote:
+            return i
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "\\"'":
+            quote = char
+        elif char in "[(":
+            depth += 1
+        elif char in "])":
+            depth = max(depth - 1, 0)
+        i += 1
+    return len(text)
+
+
 def _split(value):
     """Assert keywords take one `|`-separated string of locators, as `_assert_common` splits
     it. An element is already its own list of fallbacks, and counts as one entry."""
     if not isinstance(value, str):
         return [value]
-    return [part.strip() for part in value.split("|") if part.strip()]
+    parts, start = [], 0
+    while True:
+        end = _locator_end(value, start)
+        parts.append(value[start:end].strip())
+        if end >= len(value):
+            return [part for part in parts if part]
+        start = end + 1
 
 
 def _wait(d, values, timeout, rule="any"):
@@ -282,15 +318,27 @@ def _record(ok):
     SOFT.append(bool(ok))
 
 
+_FLAGS = {{"enabled": ("enabled", True), "disabled": ("enabled", False),
+          "checked": ("checked", True), "unchecked": ("checked", False)}}
+
+
 def _is(d, value, state, timeout):
+    """Is Element: visible waits for the element and invisible for it to go; the rest are one look."""
     state = str(state).strip().lower()
-    if state in ("visible", "present", "exists"):
+    if state == "visible":
         return _wait(d, [value], float(timeout))
-    if state == "enabled":
-        return _wait(d, [value], float(timeout)) and _now(d, value).info["enabled"]
-    if state in ("invisible", "absent", "gone"):
-        return not _wait(d, [value], float(timeout))
-    raise ValueError("unknown element state: " + state)
+    if state == "invisible":
+        deadline = time.time() + float(timeout)
+        while _now(d, value) is not None:
+            if time.time() >= deadline:
+                return False
+            time.sleep(0.2)
+        return True
+    if state not in _FLAGS:
+        raise ValueError("unknown element state: " + state)
+    key, wanted = _FLAGS[state]
+    element = _now(d, value)
+    return element is not None and bool(element.info[key]) == wanted
 
 
 def _bounds(d, locator):

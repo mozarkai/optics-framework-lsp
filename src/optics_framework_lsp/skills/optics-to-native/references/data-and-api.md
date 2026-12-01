@@ -37,8 +37,10 @@ in a float column as `1.0`. The Python pattern reproduces that without pandas.
 
 - **One row:** store `','.join(row)` as the single value - with one selected column that is
   just the cell (`alice@upi`).
-- **Zero or several rows:** optics crashes (`TypeError` joining lists). Fail the step with
-  `Read Data matched N rows` rather than invent a shape.
+- **Several rows:** each row is the text of its list of cells (`['alice', 'x']`), and the rows
+  are joined with commas. On iOS the pattern fails the step with `Read Data matched N rows`
+  instead, which is a known difference.
+- **No row after a filter:** E0403 `No data found matching the query/filter`.
 
 Android: the standard-library pattern in `references/code-patterns.md`. iOS: parse the CSV yourself (cells as strings), and
 evaluate the filters with `NSPredicate(format:)` over `[String: String]` rows - it reads
@@ -73,9 +75,9 @@ api:
 - URL = `base_url + endpoint` (no slash fixing). `${x}` is resolved in the endpoint,
   header values and body strings (recursively) - not in `base_url`, not in keys.
 - Headers = `global_headers` then the API's own on top.
-- Send `method` with the body **as JSON** and a 30 s timeout. No retries. A 4xx/5xx
-  response **passes** - there is no status check (`expected_status` and `timeout` in the YAML
-  are ignored).
+- Send `method` with the body **as JSON** and a 30 s timeout. No retries. Without an
+  `expected_result`, a 4xx/5xx response **passes**. With one, a status different from its
+  `expected_status` fails the step (`timeout` in the YAML is ignored).
 - Only when `expected_result` exists: the body must be JSON (else fail).
   - `extract` - each path (`$.` added if missing; plain dot keys, `[n]`, `[*]`; no filters)
     → store the first match, replacing. No match: leave the variable unset, don't fail.

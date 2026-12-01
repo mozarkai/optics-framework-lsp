@@ -1,3 +1,5 @@
+import pytest
+
 from optics_framework_lsp.parser.csv_parser import parse_csv_sources
 
 
@@ -55,7 +57,7 @@ def test_elements_are_collected():
     ]
 
 
-def test_blank_line_ignored_but_whitespace_line_flagged():
+def test_blank_and_whitespace_lines_are_skipped_without_an_issue():
     ast = _parse(
         "element_name,element_id\n"
         "a,1\n"
@@ -63,21 +65,54 @@ def test_blank_line_ignored_but_whitespace_line_flagged():
         "   \n"
         "b,2\n"
     )
-    assert [(i.kind, i.row) for i in ast.issues] == [("csv-whitespace-line", 4)]
+    assert ast.issues == []
     assert [e.name for e in ast.elements] == ["a", "b"]
 
 
-def test_column_count_issues():
+def test_a_short_row_is_padded_and_a_long_one_continues_its_last_column():
     ast = _parse(
         "test_case,test_step\n"
         "OnlyOneColumn\n"
-        "Case A,Step A,extra,more\n"
+        "Case A,Step A,Step B,,Step C\n"
     )
-    assert [(i.kind, i.row) for i in ast.issues] == [
-        ("csv-too-few-columns", 2),
-        ("csv-too-many-columns", 3),
+    assert ast.issues == []
+    assert [(b.name, [s.step_name for s in b.steps]) for b in ast.test_cases] == [
+        ("Case A", ["Step A", "Step B", "Step C"])
     ]
-    assert [b.name for b in ast.test_cases] == ["Case A"]
+
+
+def test_cells_past_the_params_header_are_more_params():
+    ast = _parse(
+        "module_name,module_step,param_1,param_2\n"
+        "M,Is Element,${x},invisible,10\n"
+    )
+    assert ast.modules[0].steps[0].params == ["${x}", "invisible", "10"]
+
+
+def test_cells_past_an_unnumbered_last_column_are_not_params():
+    ast = _parse(
+        "module_name,module_step,param_1,notes\n"
+        "M,Sleep,1,a note,more\n"
+    )
+    assert ast.modules[0].steps[0].params == ["1"]
+
+
+def test_cells_past_the_element_id_header_are_more_locators():
+    ast = _parse("element_name,element_id\nbtn,//a,Save,//b\n")
+    assert [loc.text for loc in ast.elements[0].locators] == ["//a", "Save", "//b"]
+
+
+@pytest.mark.parametrize("header", ["Element_Name,Element_ID_Text", "Element_Name,Element_ID 2", "element_name,element_id_xpath"])
+def test_any_element_id_column_makes_an_elements_file(header):
+    ast = _parse(header + "\nbtn,//a\n")
+    assert ast.issues == []
+    assert [e.name for e in ast.elements] == ["btn"]
+
+
+def test_an_elements_header_without_an_element_id_column_is_an_issue():
+    ast = _parse("Element_Name,Element_Locator\nbtn,//a\n")
+    assert [(i.kind, i.row) for i in ast.issues] == [("csv-misnamed-elements-header", 1)]
+    assert ast.elements == []
 
 
 def test_quotes_inside_values_do_not_abort_parse():
@@ -213,3 +248,26 @@ def test_a_blank_param_cell_holds_no_place():
         "M,Enter Text,,hello\n"
     )
     assert ast.modules[0].steps[0].params == ["hello"]
+
+
+def test_a_quoted_header_is_a_file_optics_does_not_recognise():
+    """`read_csv_headers` splits the first line at every comma, so `"test_case"` is not `test_case`."""
+    ast = _parse('"test_case","test_step"\nTC,Login\n')
+    assert ast.test_cases == []
+    assert ast.kinds == {}
+
+
+def test_a_blank_first_line_leaves_the_file_unrecognised():
+    ast = _parse("\ntest_case,test_step\nTC,Login\n")
+    assert ast.test_cases == []
+
+
+def test_a_blank_param_cell_before_a_filled_one_is_an_issue():
+    ast = _parse("module_name,module_step,param_1,param_2,param_3\nM,Assert Presence,${a},,all\n")
+    assert [(i.kind, i.row) for i in ast.issues] == [("csv-blank-param-cell", 2)]
+    assert ast.modules[0].steps[0].params == ["${a}", "all"]
+
+
+def test_trailing_blank_param_cells_are_not_an_issue():
+    ast = _parse("module_name,module_step,param_1,param_2,param_3\nM,Launch App,,,\nM,Press Element,${a},,\n")
+    assert ast.issues == []

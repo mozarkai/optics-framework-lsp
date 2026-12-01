@@ -72,9 +72,10 @@ XCTAssertTrue(waitForAll("home_title", Double("20") ?? 30, "any"), "Validate Ele
 - **`Scroll` and `Scroll Until Element Appears` go the other way.** optics `scroll("down")`
   moves the finger up (the content moves down), and `swipeScreen("down")` does `swipeDown()`,
   the opposite. For `Scroll`, emit `swipeScreen("up")` for `down` and `swipeScreen("down")` for
-  `up`; for `Scroll Until Element Appears`, give `swipeUntil` a flip parameter and pass it at
-  the call site (`Swipe Until Element Appears` swipes with the finger and stays as it is).
-  optics supports only `up` and `down` for `Scroll`; for anything else it does nothing.
+  `up`, and the same swap for `left` and `right`; for `Scroll Until Element Appears`, give
+  `swipeUntil` a flip parameter and pass it at the call site (`Swipe Until Element Appears`
+  swipes with the finger and stays as it is). optics scrolls `up`, `down`, `left` and
+  `right`; for anything else it does nothing.
 
 ## Names
 

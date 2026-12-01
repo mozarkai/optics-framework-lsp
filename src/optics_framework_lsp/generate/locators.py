@@ -71,5 +71,5 @@ REFUSED = {
     "text_only": "asks for text detection, and a generated script has no ocr to do it with",
     "image": "is an image template, and no native query matches one",
     "css": "is a css selector, which a native accessibility tree has no notion of",
-    "id": "uses the `id:` prefix, which no locator strategy claims even in the framework",
+    "id": "uses the `id:` prefix, which is not translated to a native query",
 }

@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from functools import partial
 from operator import attrgetter
 
-from .keyword_catalog import STORE_AS, Catalog, Keyword, slots, slug, stored_name
-from .parser.ast import AST, Block, ErrorDefinition, IssueKind, Step, kinds_of
+from .keyword_catalog import FACADE_ONLY, STORE_AS, Catalog, Keyword, free_count, named_at, slots, slug, stored_name
+from .parser.ast import AST, Block, ErrorDefinition, IssueKind, Step
 from .parser.yaml_parser import CLASSIFY, SECTIONS
 
 SOURCE = "optics"
@@ -40,9 +40,10 @@ class Finding:
         return max(self.row - 1, 0)
 
 
-VAR = re.compile(r"\$\{([^}]+)\}")
+# `whole_var_name` and `substitute_vars` strip the name, so `${ a }` is `a`; the group excludes the padding.
+VAR = re.compile(r"\$\{\s*([^}\s](?:[^}]*[^}\s])?)\s*\}")
 # $${name} is optics' escape for a literal ${name}, not a reference.
-EMBEDDED_VAR = re.compile(r"(?<!\$)\$\{([^}]+)\}")
+EMBEDDED_VAR = re.compile(r"(?<!\$)" + VAR.pattern)
 
 # Keywords that bind a name instead of reading one, and which params hold the names.
 # Taken from the optics-framework source: most store under the name in their first
@@ -61,23 +62,25 @@ def _bare(name: str) -> str:
 
 
 # Severity and message for each way a file is misshapen. The key is the diagnostic code
-# as well, so a caller matching on `csv-too-few-columns` sees the name used here.
+# as well, so a caller matching on `yaml-section-shape` sees the name used here.
 #
 # Every yaml kind is an error, and for the same reason each time — the reader logs the
 # problem and carries on with an empty section, so the run fails later somewhere that
 # says nothing about the real cause.
 _ISSUES: dict[IssueKind, tuple[int, str]] = {
-    "csv-whitespace-line": (
-        WARNING,
-        "Whitespace-only line",
+    "popup-rules-invalid": (
+        ERROR,
+        "{detail}, and optics stops the run with E0501",
     ),
-    "csv-too-few-columns": (
+    "csv-blank-param-cell": (
         WARNING,
-        "Row has fewer than 2 columns, so it is skipped",
+        "A blank param cell is skipped, so the params after it move up one place. Write the "
+        "default value instead of leaving it blank",
     ),
-    "csv-too-many-columns": (
-        WARNING,
-        "Row has more columns than the header",
+    "csv-misnamed-elements-header": (
+        ERROR,
+        "Element_Name with no Element_ID column, so no element has a locator, and optics "
+        "stops the run with E0503. Write the header Element_Name,Element_ID",
     ),
     "yaml-parse-error": (
         ERROR,
@@ -91,12 +94,8 @@ _ISSUES: dict[IssueKind, tuple[int, str]] = {
     ),
     "yaml-section-shape": (
         ERROR,
-        "`{detail}` must be a list of single-key mappings; written as a mapping it "
-        "aborts the whole run",
-    ),
-    "yaml-step-not-a-string": (
-        ERROR,
-        "A step must be a string; anything else aborts the whole run",
+        "`{detail}` must be a mapping of names to locators; anything else aborts the "
+        "whole run",
     ),
     "yaml-error-definitions-unread": (
         WARNING,
@@ -111,23 +110,9 @@ def _diag(uri: str, row: int, severity: int, code: str, message: str) -> _Keyed:
     return uri, Finding(severity=severity, code=code, message=message, row=row)
 
 
-# Where a short row is not skipped but fatal. `read_test_cases` and
-# `read_error_definitions` do `row.get(column, "").strip()`, and `csv.DictReader` fills a
-# missing field with None rather than the default — so they raise `AttributeError`, and
-# neither `_load_test_cases` nor `_load_error_definitions` is wrapped. The whole project
-# load dies before anything runs. `read_modules` and `read_elements` drop the row instead.
-_SHORT_ROW_ABORTS_THE_RUN = {"test_cases", "error_definitions"}
-
-
 def _hygiene(ast: AST) -> Iterator[_Keyed]:
     for issue in ast.issues:
         severity, template = _ISSUES[issue.kind]
-        if issue.kind == "csv-too-few-columns" and (
-            kinds_of(ast, issue.uri) & _SHORT_ROW_ABORTS_THE_RUN
-        ):
-            severity = ERROR
-            template = "Row has fewer than 2 columns, which aborts the whole run"
-
         exact = SECTIONS.get(CLASSIFY.get(issue.detail.strip().lower(), ""), "")
         yield _diag(
             issue.uri,
@@ -179,6 +164,38 @@ def _duplicates(ast: AST) -> Iterator[_Keyed]:
                 code,
                 f"Duplicate {kind} {name!r}, see {_elsewhere(uri, row, rows)}",
             )
+
+
+# `case_kind`: a test case wraps the others when its name ends with one of these, in any case.
+_WRAPPERS = (
+    (("suite", "setup"), "suite setup"),
+    (("suite", "teardown"), "suite teardown"),
+    (("setup",), "test setup"),
+    (("teardown",), "test teardown"),
+)
+
+
+def _wrapper_duplicates(ast: AST) -> Iterator[_Keyed]:
+    first: dict[str, Block] = {}
+    # A name defined in several files is one test case: `merge_dicts` keeps the later, so the
+    # wrapper check never sees two of them.
+    named = {case.name: case for case in ast.test_cases}
+    for case in named.values():
+        words = tuple(case.name.casefold().split())
+        kind = next((label for suffix, label in _WRAPPERS if words[-len(suffix) :] == suffix), None)
+        if kind is None:
+            continue
+        if kind not in first:
+            first[kind] = case
+            continue
+        yield _diag(
+            case.uri,
+            case.start_row,
+            ERROR,
+            "duplicate-wrapper",
+            f"More than one {kind}: {first[kind].name!r} and {case.name!r}, and optics stops "
+            f"the run with E0503. A test case whose name ends with the {kind} words is the {kind}",
+        )
 
 
 def _elsewhere(uri: str, row: int, rows: list[tuple[str, int]]) -> str:
@@ -236,6 +253,9 @@ def _incomplete_errors(ast: AST) -> Iterator[_Keyed]:
 def declares_at(step_name: str | None, count: int) -> set[int]:
     """Which params of a step bind a name rather than read one."""
     where = _DECLARES.get(slug(step_name))
+    # A Run Loop with one param after its target counts, and the count is read, not bound.
+    if slug(step_name) == "run loop" and count == 2:
+        where = None
     return (set(range(*where.indices(count))) if where else set()) | {STORE_AS}
 
 
@@ -265,7 +285,7 @@ def module_refs(ast: AST, catalog: Catalog | None = None) -> Iterator[tuple[str,
 
     for module in ast.modules:
         for step in module.steps:
-            runs = module_args(step.step_name, len(step.params))
+            runs = module_args(step.step_name, free_count(step.params))
             for at, value in slots(step.step_name, step.params, catalog):
                 if at in runs:
                     yield module.uri, step.row, value
@@ -281,19 +301,19 @@ def module_conditions(ast: AST) -> Iterator[tuple[str, int, str]]:
                 continue
 
             # Whatever is not a target is a condition, the bare else-target included.
-            targets = module_args(step.step_name, len(step.params))
-            for i, param in enumerate(step.params):
+            targets = module_args(step.step_name, free_count(step.params))
+            for i, param in enumerate(p for p in step.params if stored_name(p) is None):
                 if i not in targets:
                     yield module.uri, step.row, param.removeprefix("!").strip()
 
 
 def _unknown_modules(ast: AST, catalog: Catalog | None) -> Iterator[_Keyed]:
-    # A ${name} is reported like any other: nothing substitutes it first. The runner
-    # hands params to the keyword untouched, and `execute_module` indexes the dict raw.
     known = {b.name for b in ast.modules}
 
     for uri, row, name in module_refs(ast, catalog):
-        if name not in known:
+        # A whole `${name}` is expanded through the elements store before the keyword runs, so
+        # what it names is a value only the run knows; `element-not-found` checks the name.
+        if name not in known and not VAR.fullmatch(name):
             yield _diag(
                 uri,
                 row,
@@ -303,10 +323,23 @@ def _unknown_modules(ast: AST, catalog: Catalog | None) -> Iterator[_Keyed]:
             )
 
 
+def _popup_modules(ast: AST) -> Iterator[_Keyed]:
+    known = {b.name for b in ast.modules}
+    for rule in ast.popup_rules:
+        if rule.module not in known:
+            yield _diag(
+                rule.uri,
+                rule.row,
+                ERROR,
+                "module-not-found",
+                f"Module {rule.module!r} not found, and the popup rule {rule.name!r} runs it when its popup comes up",
+            )
+
+
 def _bindings(ast: AST, catalog: Catalog | None) -> Iterator[tuple[Block, Step, int, str]]:
     for module in ast.modules:
         for step in module.steps:
-            binds = declares_at(step.step_name, len(step.params))
+            binds = declares_at(step.step_name, free_count(step.params))
             for at, value in slots(step.step_name, step.params, catalog):
                 if at in binds and value:
                     yield module, step, at, _bare(value)
@@ -349,7 +382,7 @@ def element_refs(ast: AST, catalog: Catalog | None = None) -> Iterator[tuple[str
 
 def _refs_in(module: Block, catalog: Catalog | None) -> Iterator[tuple[int, str]]:
     for step in module.steps:
-        count = len(step.params)
+        count = free_count(step.params)
         binds = declares_at(step.step_name, count)
         embeds = substitutes_at(step.step_name, count)
 
@@ -384,6 +417,35 @@ def _unknown_elements(ast: AST, catalog: Catalog | None) -> Iterator[_Keyed]:
             )
 
 
+# The keywords that `int()` their timeout before doing anything, so `any` in its place is the
+# failure a shifted cell makes.
+_INT_TIMEOUT = {
+    "assert presence": "timeout_str",
+    "assert visibility": "timeout_str",
+    "validate element": "timeout",
+    "validate screen": "timeout",
+    "is element": "timeout",
+}
+_RULE_KEYWORDS = {"assert presence", "assert visibility", "validate element", "validate screen"}
+_ELEMENT_STATES = ("visible", "invisible", "enabled", "disabled", "checked", "unchecked")
+
+
+def _bad_value(keyword: str, param: str, value: str) -> tuple[int, str] | None:
+    """What optics refuses or ignores in a literal value, as severity and message."""
+    if param == "rule" and keyword in _RULE_KEYWORDS and value.lower() not in ("any", "all"):
+        return ERROR, f"rule {value!r} is not 'any' or 'all', and optics stops the step with E0205"
+    if _INT_TIMEOUT.get(keyword) == param:
+        try:
+            int(value)
+        except ValueError:
+            return ERROR, f"{param} {value!r} is not a whole number of seconds, and `int()` fails on it"
+    if param == "element_state" and keyword == "is element" and value.lower() not in _ELEMENT_STATES:
+        return ERROR, f"element_state {value!r} is not one of {', '.join(_ELEMENT_STATES)}, and optics stops the step with E0403"
+    if param == "direction" and keyword == "scroll" and value not in ("up", "down", "left", "right"):
+        return WARNING, f"direction {value!r} is not up, down, left or right, so optics logs it and scrolls nowhere"
+    return None
+
+
 def _split_params(
     tokens: list[str], keyword: Keyword
 ) -> tuple[list[str], set[str], list[str]]:
@@ -393,15 +455,14 @@ def _split_params(
     positional: list[str] = []
     named: set[str] = set()
     repeated: list[str] = []
-    for token in tokens:
+    by_name = named_at(keyword.params, tokens)
+    for i, token in enumerate(tokens):
         if stored_name(token) is not None:
             continue
-        key, sep, _ = token.partition("=")
-        key = key.strip()
-        if sep and key in keyword.params:
-            if key in named:
-                repeated.append(key)
-            named.add(key)
+        if i in by_name:
+            if by_name[i] in named:
+                repeated.append(by_name[i])
+            named.add(by_name[i])
             continue
         positional.append(token)
     return positional, named, repeated
@@ -435,21 +496,29 @@ def _unknown_steps(ast: AST, catalog: Catalog) -> Iterator[_Keyed]:
                 )
                 continue
 
-            positional, named, repeated = _split_params(step.params, keyword)
-
-            clashes = [(n, "more than once; the last wins") for n in repeated]
-            clashes += [
-                (n, "both by position and by name")
-                for n in named
-                if keyword.params.index(n) < len(positional)
-            ]
-            for name, why in clashes:
+            if slug(step.step_name) in FACADE_ONLY:
                 yield _diag(
                     module.uri,
                     step.row,
                     ERROR,
-                    "keyword-param-repeated",
-                    f"{name!r} is given {why}",
+                    "keyword-not-found",
+                    f"{step.step_name!r} is a Python SDK method only: the runner has no such keyword and "
+                    "stops the step with E0402",
+                )
+                continue
+
+            positional, named, repeated = _split_params(step.params, keyword)
+
+            # By position and by name fails the bind; a name written twice just takes the last.
+            clashes = [(n, "more than once; the last wins", WARNING) for n in repeated]
+            clashes += [
+                (n, "both by position and by name", ERROR)
+                for n in named
+                if keyword.params.index(n) < len(positional)
+            ]
+            for name, why, severity in clashes:
+                yield _diag(
+                    module.uri, step.row, severity, "keyword-param-repeated", f"{name!r} is given {why}"
                 )
 
             filled = set(keyword.params[: len(positional)]) | named
@@ -465,6 +534,11 @@ def _unknown_steps(ast: AST, catalog: Catalog) -> Iterator[_Keyed]:
                     module.uri, step.row, ERROR, "keyword-arity", f"{step.step_name!r} {detail}"
                 )
 
+            for slot, value in slots(step.step_name, step.params, catalog):
+                if 0 <= slot < len(keyword.params) and "${" not in value and (value := value.strip()):
+                    if found := _bad_value(slug(step.step_name), keyword.params[slot], value):
+                        yield _diag(module.uri, step.row, found[0], "keyword-param-value", f"{step.step_name!r} {found[1]}")
+
             for param in step.params:
                 name = stored_name(param)
                 if name == "":
@@ -479,7 +553,9 @@ def validate(ast: AST, catalog: Catalog | None = None) -> dict[str, list[Finding
     rules = [
         _hygiene,
         _duplicates,
+        _wrapper_duplicates,
         partial(_unknown_modules, catalog=catalog),
+        _popup_modules,
         partial(_unknown_elements, catalog=catalog),
         _duplicate_errors,
         _incomplete_errors,

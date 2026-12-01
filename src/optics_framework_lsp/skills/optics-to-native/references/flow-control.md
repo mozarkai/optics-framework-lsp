@@ -23,12 +23,14 @@ Rules every keyword below follows:
 - **Element or variable** - optics keeps both in one map, and a write replaces a same-named
   element; so `${name}` reads the store first, then the elements. A name in neither fails the
   step: `E0201 Element not found`.
-- **Setting** - `Evaluate`, `Run Loop`, `Read Data` and `Invoke API` *replace* the value.
-  `Date Evaluate` *appends*, so a second `Date Evaluate` into the same name leaves the first
-  value readable - reproduce that.
-- **The name a keyword writes to** is written bare (`total`); strip `${}` if present.
-- **Nothing else writes the store.** `Get Text` returns the text and stores nothing; keep it
-  that way (Android's `VARS["last_text"]` is the runtime's own scratch, not a suite name).
+- **Setting** - `Evaluate`, `Date Evaluate`, `Run Loop`, `Read Data` and `Invoke API` *replace*
+  the value.
+- **The name a keyword writes to** is written bare (`total`); strip `${}` if present. `Read Data`,
+  `Evaluate` and `Date Evaluate` take it as their first param, and `Run Loop` names its variables
+  in its own params.
+- **Any other keyword that returns a value takes a `store_as=name` cell** and stores what it
+  returns, `Get Text` and the asserts included. Without the cell nothing is stored (Android's
+  `VARS["last_text"]` is the runtime's own scratch, not a suite name).
 
 ## Condition
 
@@ -40,17 +42,15 @@ A **module condition** is a condition naming a module (after removing a leading 
 - Run the condition module for real - its steps act on the device.
 - It is **true when it completes without an exception**; its results do not matter.
 - `!Module` inverts: true when the module fails.
-- True → run the target and stop. A target that raises in the non-inverted form is
-  swallowed and evaluation moves to the next pair (optics quirk - reproduce it); with `!`
-  a raising target fails the step.
+- True → run the target and stop. A target that raises fails the step, with or without `!`.
 
 An **expression condition** is anything else:
 
-- Each `${x}` becomes `"<first value>"` - **in double quotes, so always a string**.
+- Each `${x}` is the stored value's first text, which compares with a number, or with another
+  value that reads as one, **as the number it reads as**: `${n} > 5` works and `${n} == 2` is
+  True when `n` is `2`. Anything else compares as text.
+- A `${x}` written inside quotes fails the step with E0403 - write it without the quotes.
 - Then a restricted Python expression (same grammar as `Evaluate`) decides truthiness.
-- So `${n} > 5` compares a string with a number and **raises**, failing the step. `==` and `!=`
-  do not raise: `${n} == 2` is `"2" == 2`, which is **False** (and `!=` is True), so the
-  branch is simply not taken. `${a} == "yes"` works as written.
 - `!expr` inverts, and an inverted expression that **errors counts as true**.
 
 Nothing matched → run the else target if there is one, else do nothing.
@@ -97,8 +97,9 @@ step's check `&&`-ed) or run it under `XCTContext.runActivity` and check
   `3 + 4` = `7`. A non-numeric value becomes a bare name and fails unless a stored name.
 - Allowed: numbers, strings, `+ - * / % **`, comparisons `< > == != <= >=`, `and or not`,
   `a if c else b`, lists and tuples, bare names (= first value of that stored name, as text).
-- **Not allowed** (fail the step): unary minus (`-5`, `x * -1`), `//`, `in`, `is`, calls,
-  attributes, indexing.
+- Also allowed: unary `+`/`-`, `//`, `in`/`not in`, `is`/`is not`, indexing and slicing, and the
+  calls `len`, `str`, `int`, `float` and `bool`.
+- **Not allowed** (refused, E0406): any other call, attribute access, lambdas and the like.
 - Store `str(result)`, replacing: `10/4` → `"2.5"`, `4/2` → `"2.0"`, booleans → `"True"`.
 
 Android: run the same check as optics - `ast.parse(expr, mode="eval")`, reject any node
@@ -114,4 +115,4 @@ the arithmetic; reject anything else.
 - `<expr>` (lowercased): `+N day(s)` / `-N day(s)` - days only - or `today` / `now` (no
   change). Anything else fails.
 - No clock, no timezone: purely from `<date>`.
-- Output `strftime(<format>)`, default `%d %B` (`26 April`). **Appended** to `out`.
+- Output `strftime(<format>)`, default `%d %B` (`26 April`). Stored in `out`, replacing.

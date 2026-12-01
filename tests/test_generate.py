@@ -539,6 +539,52 @@ def _helpers():
     return scope
 
 
+@pytest.mark.parametrize("raw,parts", [
+    ("//a|//b", ["//a", "//b"]),
+    ("//a[@text='x|y']| Save ", ["//a[@text='x|y']", "Save"]),
+    ("(//a|//b)[1]|Cancel", ["(//a|//b)[1]", "Cancel"]),
+    ("css=a[href='1|2']|text", ["css=a[href='1|2']", "text"]),
+    ("Don't stop|Continue", ["Don't stop", "Continue"]),
+])
+def test_a_pipe_inside_a_quoted_or_bracketed_locator_does_not_split_it(raw, parts):
+    assert _helpers()["_split"](raw) == parts
+
+
+class _Node:
+    def __init__(self, **info):
+        self.info = info
+
+
+@pytest.mark.parametrize("state,info,expected", [
+    ("enabled", {"enabled": True}, True),
+    ("disabled", {"enabled": True}, False),
+    ("disabled", {"enabled": False}, True),
+    ("checked", {"checked": True}, True),
+    ("unchecked", {"checked": True}, False),
+])
+def test_is_element_reads_the_flag_the_state_names(state, info, expected):
+    helpers = _helpers()
+    helpers["_now"] = lambda d, value: _Node(**info)
+    assert helpers["_is"](None, "//a", state, "1") is expected
+
+
+def test_is_element_waits_for_the_element_to_go_and_refuses_an_unknown_state():
+    helpers = _helpers()
+    helpers["_now"] = lambda d, value: None
+    assert helpers["_is"](None, "//a", "invisible", "0.1") is True
+    helpers["_now"] = lambda d, value: _Node()
+    assert helpers["_is"](None, "//a", "invisible", "0.1") is False
+    with pytest.raises(ValueError, match="unknown element state"):
+        helpers["_is"](None, "//a", "hittable", "1")
+
+
+def test_a_failed_is_element_check_fails_the_generated_test():
+    modules = "module_name,module_step,param_1,param_2,param_3\nOpen,Is Element,${Btn},checked,5\n"
+    assert "assert _is(d, ELEMENTS['Btn'], 'checked', float('5'))" in generate(
+        _suite(**{"modules/modules.csv": modules})
+    )["source"]
+
+
 def test_the_first_locator_that_matches_wins_in_the_suites_order():
     helpers = _helpers()
     device = _Device("//b", "Go")
@@ -709,12 +755,36 @@ def test_a_locator_holding_an_equals_sign_stays_positional():
     assert "invalid-param" not in [f["code"] for f in body["unsupported"]]
 
 
-def test_a_named_param_the_keyword_lacks_or_repeats_is_refused_as_optics_would():
-    steps = NAMED + "Open,Assert Presence,${Btn},nosuch=1,\nOpen,Assert Presence,${Btn},5,timeout_str=6\n"
+def test_a_param_given_by_position_and_by_name_is_refused_as_optics_would():
+    steps = NAMED + "Open,Assert Presence,${Btn},5,timeout_str=6\n"
     body = generate(_suite(ANDROID, **{"modules/modules.csv": steps}))
     messages = [f["message"] for f in body["unsupported"] if f["code"] == "invalid-param"]
-    assert any("has no param nosuch" in m for m in messages)
     assert any("given timeout_str twice" in m for m in messages)
+
+
+@pytest.mark.parametrize("step", [
+    "Open,Press Element,text=Login,,\n",
+    "Open,Press Element,xpath=//a,,\n",
+    "Open,Enter Text,text=Name,John,\n",
+    "Open,Press Element,nosuch=1,,\n",
+])
+def test_a_key_that_names_no_param_stays_part_of_the_value(step):
+    """`text=Login` is the element, and an unknown key is a positional value, not a refusal."""
+    body = generate(_suite(ANDROID, **{"modules/modules.csv": NAMED + step}))
+    assert "invalid-param" not in [f["code"] for f in body["unsupported"]]
+
+
+def test_a_text_locator_first_is_the_element_of_enter_text():
+    steps = NAMED + "Open,Enter Text,text=Name,John,\n"
+    source = generate(_suite(ANDROID, **{"modules/modules.csv": steps}))["source"]
+    assert "_find(d, 'text=Name').set_text('John')" in source
+
+
+def test_a_step_that_stores_its_result_is_refused_for_what_it_keeps():
+    steps = NAMED + "Open,Get Text,${Btn},store_as=t,\n"
+    body = generate(_suite(ANDROID, **{"modules/modules.csv": steps}))
+    messages = [f["message"] for f in body["unsupported"] if f["code"] == "invalid-param"]
+    assert any("uses store_as" in m for m in messages)
 
 
 def test_a_named_locator_param_is_vetted_as_a_locator():

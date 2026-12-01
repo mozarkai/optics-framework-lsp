@@ -11,10 +11,12 @@ do the same.
 - **Params fill the keyword's signature in order** (`keywords.py` in the package lists it). A
   cell holding `name=value` is a named param and fills that slot instead - unless it starts
   with `/` or `(`, which makes it a locator that happens to contain `=`.
-- A **named param the keyword does not have**, or one given twice, is an error in optics.
-  Report the step. A cell like `select=name;kind == 'primary'` (a `Read Data` query) is not a
-  named param: `select` is not a parameter of the keyword, so it is positional text.
-- An **empty cell** means "use the default".
+- A param given **both by position and by name** is an error in optics. Report the step. A name
+  written twice takes the last value. A cell like `select=name;kind == 'primary'` (a `Read Data`
+  query) is not a named param: `select` is not a parameter of the keyword, so it is positional
+  text, and so is `text=Login`.
+- An **empty cell** in a CSV row is skipped, so the params after it move up one place. A step
+  that wants a default in the middle has to write the default value.
 - `event_name` exists only for optics' event store. Drop it and report it. For `Capture
   Screenshot` and `Capture Pagesource`, whose one param is `event_name`, the cell is discarded.
 

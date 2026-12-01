@@ -26,7 +26,7 @@ from lsprotocol.types import (
 )
 
 from . import yaml_cursor
-from .keyword_catalog import Catalog, Keyword, slug
+from .keyword_catalog import Catalog, Keyword, free_count, slug
 from .parser.ast import AST
 from .parser import is_yaml
 from .screen import OnScreen
@@ -69,7 +69,7 @@ PARAM_KINDS: dict[str, dict[int, ParamKind]] = {
 PARAM_VALUES = {
     "direction": ["up", "down", "left", "right"],
     "rule": ["any", "all"],
-    "element_state": ["visible", "invisible", "enabled", "disabled"],
+    "element_state": ["visible", "invisible", "enabled", "disabled", "checked", "unchecked"],
     "fail": ["True", "False"],
     # For Get Interactive Elements keyword. The full set is in `expose_api.py`, not
     # the keyword's own docstring, which shows two.
@@ -90,10 +90,8 @@ _LITERAL = {
 }
 
 
-# Test cases the runner lifts out of the normal order. `categorize_test_cases` matches
-# the words anywhere in the name, so these are canonical spellings, not reserved words.
-# No frequency is claimed here: `get_execution_queue` keys its plan by name, so the
-# test-level pair lands once around the first test rather than around every one.
+# Test cases the runner lifts out of the normal order. `categorize_test_cases` matches a name
+# that ends with one of these words, so these are canonical spellings, not reserved words.
 _LIFECYCLE = {
     "Suite Setup": "suite setup, before the tests",
     "Suite Teardown": "suite teardown, after the tests",
@@ -671,9 +669,10 @@ def param_symbol(cursor: Cursor, step: int) -> tuple[str, str] | None:
     param = filled.index(cursor.column) if cursor.column in filled else -1
     name = cursor.step_name(step)
 
-    if param in declares_at(name, len(filled)):
+    given = free_count([cursor.fields[column] for column in filled])
+    if param in declares_at(name, given):
         return "element", field
-    if param in runs_at(name, len(filled)):
+    if param in runs_at(name, given):
         return "module", field.removeprefix("!")
     kind = PARAM_KINDS.get(name, {}).get(param)
     return (kind, field) if kind else None

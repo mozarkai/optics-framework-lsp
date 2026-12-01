@@ -7,10 +7,11 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from .keywords import KEYWORDS, OPTICS_VERSION
+from .keywords import FACADE_ONLY, KEYWORDS, OPTICS_VERSION
 
 
 @dataclass(slots=True)
@@ -61,27 +62,56 @@ def stored_name(param: str) -> str | None:
     return value.strip() if sep and key.strip() == "store_as" else None
 
 
+def free_count(params: Sequence[str]) -> int:
+    """How many params a step gives the keyword: a store_as cell is dropped before binding."""
+    return sum(stored_name(p) is None for p in params)
+
+
+_KEYWORD_PARAM = re.compile(r"(?<![=!<>])=(?!=)")
+_LOCATOR_PREFIXES = {"text", "css", "xpath"}
+
+
+def is_keyword_param(param: str) -> bool:
+    """A `key=value` cell, which is not an xpath or a comparison that happens to hold a `=`."""
+    return not param.startswith(("/", "(")) and _KEYWORD_PARAM.search(param) is not None
+
+
+def named_at(names: Sequence[str], params: Sequence[str]) -> dict[int, str]:
+    """Which written params bind by name, as `named_params` decides it: a `key=` names a slot
+    only when the keyword has a param of that name, so a locator like `text=Login` stays a
+    value. And a first param `text=`, `css=` or `xpath=` is the element of a keyword that
+    starts with `element`, unless `element=` is written."""
+    written = {p.split("=", 1)[0].strip() for p in params if is_keyword_param(p)}
+    locator_first = list(names[:1]) == ["element"] and "element" not in written
+    named: dict[int, str] = {}
+    for i, param in enumerate(params):
+        if not is_keyword_param(param):
+            continue
+        key = param.split("=", 1)[0].strip()
+        if key in names and not (i == 0 and locator_first and key in _LOCATOR_PREFIXES):
+            named[i] = key
+    return named
+
+
 def slots(
     step_name: str | None, params: Sequence[str], catalog: Catalog | None = None
 ) -> list[tuple[int, str]]:
     """Each param as the slot it binds and the value alone.
 
     `split_params_by_signature`'s rule: a `name=` binds that slot wherever it is written,
-    the rest bind by position. A key naming no param stays part of the value, which keeps
-    a locator like `text=Login` the element. Against the shipped signature by default.
+    the rest bind by position. Against the shipped signature by default.
     """
     found = (catalog if catalog is not None else CATALOG).get(slug(step_name))
     names = found.params if found else []
+    named = named_at(names, params)
 
     bound: list[tuple[int, str]] = []
     free = 0
-    for param in params:
+    for i, param in enumerate(params):
         if (name := stored_name(param)) is not None:
             bound.append((STORE_AS, name))
-            continue
-        key, sep, value = param.partition("=")
-        if sep and (key := key.strip()) in names:
-            bound.append((names.index(key), value.strip()))
+        elif i in named:
+            bound.append((names.index(named[i]), param.partition("=")[2].strip()))
         else:
             bound.append((free, param))
             free += 1

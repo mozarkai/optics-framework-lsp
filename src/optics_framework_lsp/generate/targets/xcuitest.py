@@ -24,6 +24,7 @@ NAME = "xcuitest"
 EXTENSION = ".swift"
 
 from ..locators import REFUSED, kind
+from ..refused import NO_NATIVE_FORM
 
 # What a predicate may key on: an element's own attributes, plus `name`, which is
 # WebDriverAgent's and is the identifier or, failing that, the label. Anything else is
@@ -198,7 +199,7 @@ EMIT: dict[str, tuple[int, object]] = {
         3, lambda p: [f"XCTAssertTrue(waitForAll({p[0]}, {_num(p, 1, 10)}, {_rule(p, 2, '"all"')}), {p[0]})"]
     ),
     "validate screen": (3, lambda p: [f"soft.append(waitForAll({p[0]}, {_num(p, 1, 30)}, {_rule(p, 2)}))"]),
-    "is element": (3, lambda p: [f"_ = isElement({p[0]}, {p[1]}, {_num(p, 2, 30)})"]),
+    "is element": (3, lambda p: [f"XCTAssertTrue(isElement({p[0]}, {p[1]}, {_num(p, 2, 30)}), {p[0]})"]),
     "assert equality": (2, _one("XCTAssertEqual({0}, {1})")),
     # movement
     "scroll": (1, _one("swipeScreen({0})")),
@@ -221,6 +222,7 @@ EMIT: dict[str, tuple[int, object]] = {
 }
 
 UNSUPPORTED: dict[str, str] = {
+    **NO_NATIVE_FORM,
     # no ios form at all
     "go back": "ios has no system back button; an app goes back through its own navigation button",
     "press keycode": "android keycodes have no ios concept; XCUIDevice presses only .home and the volume buttons",
@@ -591,9 +593,40 @@ _HELPERS = '''
     }
 
     func holds(_ raw: String, _ rule: String, _ test: (String) -> Bool) -> Bool {
-        let names = raw.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+        let names = locatorList(raw)
         return rule.lowercased() == "all" ? names.allSatisfy(test) : names.contains(where: test)
+    }
+
+    /// Splits at a `|` between locators. An xpath or `css=` locator runs past a `|` inside quotes,
+    /// brackets or parentheses, as `split_locators` reads it; plain text ends at the next `|`.
+    func locatorList(_ raw: String) -> [String] {
+        let chars = Array(raw)
+        var parts: [String] = []
+        var start = 0
+        while true {
+            var end = start
+            let head = String(chars[start...]).trimmingCharacters(in: .whitespaces).lowercased()
+            let structured = ["/", "(", "xpath=", "css="].contains { head.hasPrefix($0) }
+            let escapes = structured && !["/", "(", "xpath="].contains { head.hasPrefix($0) }
+            var depth = 0
+            var quote: Character? = nil
+            while end < chars.count {
+                let c = chars[end]
+                if escapes && c == "\\\\" { end += 2; continue }
+                if c == "|" && (!structured || (depth == 0 && quote == nil)) { break }
+                if structured {
+                    if let q = quote { if c == q { quote = nil } }
+                    else if c == "\\"" || c == "'" { quote = c }
+                    else if c == "[" || c == "(" { depth += 1 }
+                    else if c == "]" || c == ")" { depth = max(depth - 1, 0) }
+                }
+                end += 1
+            }
+            end = min(end, chars.count)
+            parts.append(String(chars[start..<end]).trimmingCharacters(in: .whitespaces))
+            if end >= chars.count { return parts.filter { !$0.isEmpty } }
+            start = end + 1
+        }
     }
 
     /// Tolerant press: a miss is not a failure, as `detect_and_press` treats it.
@@ -603,14 +636,18 @@ _HELPERS = '''
 
     func isElement(_ name: String, _ state: String, _ timeout: Double) -> Bool {
         switch state.lowercased() {
-        case "visible", "present", "exists":
+        case "visible":
             return waitFor(name, timeout)
         case "enabled":
             return waitUntil(name, timeout) { let e = self.el($0); return e.exists && e.isEnabled }
-        case "hittable":
-            return waitHittable(name, timeout)
-        case "invisible", "absent", "gone":
-            return !waitFor(name, timeout)
+        case "disabled":
+            let e = el(name); return e.exists && !e.isEnabled
+        case "checked":
+            let e = el(name); return e.exists && (e.isSelected || (e.value as? String) == "1")
+        case "unchecked":
+            let e = el(name); return e.exists && !(e.isSelected || (e.value as? String) == "1")
+        case "invisible":
+            return waitUntil(name, timeout) { !self.matches($0) }
         default:
             // A state the suite named that no platform has: a bug in the suite, not a miss.
             fatalError("unknown element state: \\(state)")

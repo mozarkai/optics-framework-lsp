@@ -127,6 +127,9 @@ def signatures(package: Path) -> dict[str, dict]:
             # not callable, so `KeywordRegistry.register`'s `callable()` check skips it.
             if any(ast.unparse(d) == "DeprecationWarning" for d in fn.decorator_list):
                 continue
+            # A property evaluates to its value, which `callable()` refuses, so it is no step.
+            if any(ast.unparse(d) == "property" for d in fn.decorator_list):
+                continue
 
             found[fn.name.replace("_", " ").lower()] = _signature(fn)
 
@@ -186,6 +189,9 @@ def render(keywords: dict[str, dict], version: str) -> str:
         lines.append(f"        'doc': {signature['doc']!r},\n")
         lines.append("    },\n")
     lines.append("}\n")
+    # In the table so a step is split on them, but the runner builds its keyword map from the api
+    # classes alone and stops a step naming one with E0402.
+    lines.append(f"\nFACADE_ONLY = {tuple(sorted(n.replace('_', ' ') for n in FACADE))!r}\n")
     return "".join(lines)
 
 

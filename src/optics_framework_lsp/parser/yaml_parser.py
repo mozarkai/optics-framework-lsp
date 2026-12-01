@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from typing import TypeGuard
 
 import yaml
 
@@ -24,10 +23,9 @@ from .ast import AST, Block, Element, IssueKind, Locator, SourceIssue, Span, Ste
 # `data.get("Test Cases")`, so nothing else loads — however the file was classified.
 SECTIONS = {"test_cases": "Test Cases", "modules": "Modules", "elements": "Elements"}
 
-# A step has to be a string. `read_test_cases` does `step.strip()` and
-# `_parse_module_step` the same, so anything else raises an uncaught `AttributeError`
-# and the whole load dies before a single keyword runs.
 _STR = "tag:yaml.org,2002:str"
+_NULL = "tag:yaml.org,2002:null"
+_MERGE = "tag:yaml.org,2002:merge"
 
 # What a normalised top-level key classifies the file as, as `_identify_yaml_content`
 # matches them. Deliberately looser than `SECTIONS`: that gap is a diagnostic.
@@ -73,11 +71,22 @@ def _span(node: yaml.Node) -> Span | None:
 
 
 def _pairs(node: yaml.Node) -> list[tuple[yaml.ScalarNode, yaml.Node]]:
-    """A mapping's entries, dropping any whose key is not a plain scalar. A complex key
-    is not something the reader could look up by name either."""
+    """A mapping's entries as `safe_load` builds its dict: a `<<` merge brings in the entries of
+    the mapping, or of the list of mappings with the earlier one winning, that it names; a key
+    written beside it overrides the merged one; a key written twice keeps its last. One whose
+    key is not a plain scalar is dropped, since the reader could not look it up by name."""
     if not isinstance(node, yaml.MappingNode):
         return []
-    return [(k, v) for k, v in node.value if isinstance(k, yaml.ScalarNode)]
+    merged: dict[str, tuple[yaml.ScalarNode, yaml.Node]] = {}
+    own: dict[str, tuple[yaml.ScalarNode, yaml.Node]] = {}
+    for key, value in node.value:
+        if key.tag == _MERGE:
+            for source in value.value if isinstance(value, yaml.SequenceNode) else [value]:
+                for k, v in _pairs(source):
+                    merged.setdefault(_text(k), (k, v))
+        elif isinstance(key, yaml.ScalarNode):
+            own[_text(key)] = (key, value)
+    return list({**merged, **own}.values())
 
 
 def _text(node: yaml.Node) -> str:
@@ -113,23 +122,28 @@ def _inner(node: yaml.ScalarNode):
     return raw.strip(), at
 
 
-def _string(
-    node: yaml.Node, uri: str, issues: list[SourceIssue]
-) -> TypeGuard[yaml.ScalarNode]:
+def _no_span(start: int, end: int) -> Span | None:
+    return None
+
+
+def _step_text(node: yaml.Node):
+    """A step as `yaml_steps` reads it, `str(step).strip()`: nothing for a null or blank one,
+    and no spans for one that is not written as a string, since its text is not its source."""
     if isinstance(node, yaml.ScalarNode) and node.tag == _STR:
-        return True
-    _issue(issues, uri, node, "yaml-step-not-a-string")
-    return False
+        text, at = _inner(node)
+        return (text, at) if text else None
+    if isinstance(node, yaml.ScalarNode) and node.tag == _NULL:
+        return None
+    text = str(_CONSTRUCTOR.construct_object(node, deep=True)).strip()
+    return (text, _no_span) if text else None
 
 
-def _test_step(node: yaml.Node, uri: str, issues: list[SourceIssue]) -> Step | None:
+def _test_step(node: yaml.Node, uri: str) -> Step | None:
     """A test step names a module, and nothing more: `read_test_cases` only strips it."""
-    if not _string(node, uri, issues):
+    if (found := _step_text(node)) is None:
         return None
 
-    text, at = _inner(node)
-    if not text:
-        return None
+    text, at = found
     return Step(step_name=text, row=_row(node), name_span=at(0, len(text)))
 
 
@@ -161,12 +175,14 @@ def tokens(text: str) -> list[re.Match]:
 
 
 def unwrap(token: str) -> str:
-    """The value the runner sees: a value written entirely in quotes without them."""
+    """The value the runner sees: a token, or a `name=` value, written entirely in quotes
+    without them. A whole token is tried first, so `"text=Sign In"` is one quoted value."""
+    if whole := _WRAPPED.match(token):
+        return whole["body"]
     key, sep, value = token.partition("=")
-    found = _WRAPPED.match(value if sep else token)
-    if not found:
-        return token
-    return f"{key}={found['body']}" if sep else found["body"]
+    if sep and (found := _WRAPPED.match(value)):
+        return f"{key}={found['body']}"
+    return token
 
 
 # A word that could be part of a keyword's name: letters, and nothing else. A param that
@@ -235,18 +251,15 @@ def _split(
 def _module_step(
     node: yaml.Node,
     uri: str,
-    issues: list[SourceIssue],
     modules: frozenset[str] = frozenset(),
 ) -> Step | None:
     """A module step, split as `_parse_module_step` splits it: a keyword name and its
     whitespace-separated params."""
-    if not _string(node, uri, issues):
+    if (found := _step_text(node)) is None:
         return None
 
     row = _row(node)
-    text, at = _inner(node)
-    if not text:
-        return None
+    text, at = found
 
     words = tokens(text)
     split = _split(text, words, modules)
@@ -309,37 +322,41 @@ def _api_elements(node: yaml.Node, uri: str) -> Iterable[Element]:
                     yield Element(text, [], uri, _row(name), _span(name))
 
 
-def _blocks(section: str, node: yaml.Node, uri: str, issues: list[SourceIssue], step):
-    """A `Test Cases` or `Modules` section: a list of single-key mappings, each naming a
-    block and listing its steps.
-
-    A mapping here instead of a list is what `optics generate`'s reader accepts and the
-    runner's does not — `for item in data: item.items()` iterates the mapping's string
-    keys and raises, taking the whole load down with it."""
-    if not isinstance(node, yaml.SequenceNode):
-        _issue(issues, uri, node, "yaml-section-shape", section)
+def _entries(node: yaml.Node) -> list[tuple[yaml.ScalarNode, yaml.Node]]:
+    """The (name, steps) pairs of a `Test Cases` or `Modules` section, as `named_entries`
+    reads it: one mapping, or a list of mappings with anything else in the list skipped."""
+    if isinstance(node, yaml.MappingNode):
+        items = [node]
+    elif isinstance(node, yaml.SequenceNode):
+        items = node.value
+    else:
         return []
+    return [pair for item in items for pair in _pairs(item)]
 
+
+def _step_nodes(steps: yaml.Node) -> list[yaml.Node]:
+    """A block's steps, as `yaml_steps` reads them: a list, or one string standing for one step."""
+    if isinstance(steps, yaml.SequenceNode):
+        return steps.value
+    if isinstance(steps, yaml.ScalarNode) and steps.tag == _STR:
+        return [steps]
+    return []
+
+
+def _blocks(node: yaml.Node, uri: str, step):
+    """A `Test Cases` or `Modules` section: each entry names a block and lists its steps."""
     blocks: dict[str, Block] = {}
-    for item in node.value:
-        if not isinstance(item, yaml.MappingNode):
-            _issue(issues, uri, item, "yaml-section-shape", section)
+    for key, steps in _entries(node):
+        name = _text(key)
+        nodes = _step_nodes(steps)
+        # `if name and steps` is decided on the written steps, before any is parsed, so a
+        # block whose only step parses to nothing still exists.
+        if not name or not any(_step_text(value) for value in nodes):
             continue
+        found = [s for value in nodes if (s := step(value, uri))]
 
-        for key, steps in _pairs(item):
-            name = _text(key)
-            # `if not name or not steps: continue` — an unnamed or empty block is
-            # warned about and skipped, contributing nothing either way.
-            if not name or not isinstance(steps, yaml.SequenceNode):
-                continue
-
-            if name not in blocks:
-                blocks[name] = Block(
-                    name=name, uri=uri, start_row=_row(key), name_span=_span(key)
-                )
-            blocks[name].steps.extend(
-                found for value in steps.value if (found := step(value, uri, issues))
-            )
+        # `test_cases[name] = steps`: a name written twice keeps the last, unlike a csv's rows.
+        blocks[name] = Block(name=name, uri=uri, start_row=_row(key), name_span=_span(key), steps=found)
 
     return list(blocks.values())
 
@@ -416,14 +433,11 @@ def _module_names(root: yaml.Node | None) -> Iterable[str]:
     for key, value in _pairs(root):
         # `read_module_names` does `data.get("Modules")`, so a mis-cased key holds no
         # names — the same gap that makes its section read as nothing.
-        if _text(key) != SECTIONS["modules"] or not isinstance(
-            value, yaml.SequenceNode
-        ):
+        if _text(key) != SECTIONS["modules"]:
             continue
-        for item in value.value:
-            for name, _ in _pairs(item):
-                if text := _text(name):
-                    yield text
+        for name, _ in _entries(value):
+            if text := _text(name):
+                yield text
 
 
 def _parse(ast: AST, uri: str, root: yaml.Node, modules: frozenset[str]) -> None:
@@ -456,15 +470,9 @@ def _parse(ast: AST, uri: str, root: yaml.Node, modules: frozenset[str]) -> None
             continue
 
         if kind == "test_cases":
-            ast.test_cases += _blocks("Test Cases", value, uri, ast.issues, _test_step)
+            ast.test_cases += _blocks(value, uri, _test_step)
         elif kind == "modules":
-            ast.modules += _blocks(
-                "Modules",
-                value,
-                uri,
-                ast.issues,
-                lambda node, at, issues: _module_step(node, at, issues, modules),
-            )
+            ast.modules += _blocks(value, uri, lambda node, at: _module_step(node, at, modules))
         elif kind == "elements":
             ast.elements += _elements(value, uri, ast.issues)
         elif kind == "api":

@@ -6,6 +6,7 @@ from collections.abc import Iterable
 
 from .ast import AST, merge_api_collection
 from .csv_parser import parse_csv_sources
+from .popup_parser import is_popup_rules, parse_popup_sources
 from .yaml_parser import parse_yaml_sources
 
 # What a suite may be written as, and which of those the yaml reader takes.
@@ -26,6 +27,7 @@ def _merge(into: AST, other: AST) -> None:
     into.modules += other.modules
     into.elements += other.elements
     into.error_definitions += other.error_definitions
+    into.popup_rules += other.popup_rules
     for name, collection in other.api_collections.items():
         merge_api_collection(into.api_collections, name, collection)
     into.issues += other.issues
@@ -47,4 +49,6 @@ def parse_sources(files: Iterable[tuple[str, str]]) -> AST:
             _merge(ast, parse_csv_sources([source]))
         elif is_yaml(source[0]):
             _merge(ast, parse_yaml_sources([source]))
+        elif is_popup_rules(source[0]):
+            _merge(ast, parse_popup_sources([source]))
     return ast

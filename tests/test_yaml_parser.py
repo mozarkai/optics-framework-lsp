@@ -53,11 +53,11 @@ def test_rows_are_the_lines_the_names_are_on():
     assert ast.elements[0].row == 11
 
 
-def test_a_name_repeated_is_one_block():
-    """`read_modules` keys by name, so two items sharing one merge as they do in a csv."""
+def test_a_name_repeated_is_one_block_holding_the_last_definition():
+    """`read_modules` assigns by name, so unlike a csv's rows the later item replaces the first."""
     ast = _parse("Modules:\n  - M:\n      - Launch App\n  - M:\n      - Quit\n")
     assert [b.name for b in ast.modules] == ["M"]
-    assert [s.row for s in ast.modules[0].steps] == [3, 5]
+    assert [s.row for s in ast.modules[0].steps] == [5]
 
 
 # `_parse_module_step` ends the keyword name at the longest run of leading words the
@@ -316,11 +316,11 @@ def test_the_exact_key_is_read_even_beside_a_misspelt_one():
     assert _issues(ast) == [("yaml-section-key-case", 4)]
 
 
-def test_a_section_written_as_a_mapping_is_an_issue():
-    """What `optics generate` accepts and the runner does not: it raises on `.items()`."""
+def test_a_section_written_as_a_mapping_is_read():
+    """`named_entries` takes one mapping as well as a list of single-key mappings."""
     ast = _parse("Test Cases:\n  TC:\n    - M\n")
-    assert _issues(ast) == [("yaml-section-shape", 2)]
-    assert ast.test_cases == []
+    assert _issues(ast) == []
+    assert [(b.name, [s.step_name for s in b.steps]) for b in ast.test_cases] == [("TC", ["M"])]
 
 
 def test_elements_written_as_a_list_is_an_issue():
@@ -330,21 +330,53 @@ def test_elements_written_as_a_list_is_an_issue():
     assert ast.elements == []
 
 
-def test_a_test_case_step_that_is_not_a_string_is_an_issue():
+def test_a_step_that_is_not_a_string_is_read_as_its_text():
     ast = _parse("Test Cases:\n  - TC:\n      - M\n      - 42\n")
-    assert _issues(ast) == [("yaml-step-not-a-string", 4)]
-    assert [s.step_name for s in ast.test_cases[0].steps] == ["M"]
+    assert _issues(ast) == []
+    assert [s.step_name for s in ast.test_cases[0].steps] == ["M", "42"]
 
 
-def test_an_item_that_is_not_a_mapping_is_an_issue():
-    ast = _parse("Modules:\n  - just a string\n")
-    assert _issues(ast) == [("yaml-section-shape", 2)]
+def test_a_blank_or_null_step_is_dropped_and_a_scalar_is_one_step():
+    ast = _parse("Modules:\n  - M:\n      - Launch App\n      -\n      - ''\n  - N: Quit\n")
+    assert _issues(ast) == []
+    assert [(b.name, [s.step_name for s in b.steps]) for b in ast.modules] == [
+        ("M", ["Launch App"]),
+        ("N", ["Quit"]),
+    ]
 
 
-def test_a_step_that_is_not_a_string_is_an_issue():
-    ast = _parse("Modules:\n  - M:\n      - Launch App\n      - 42\n")
-    assert _issues(ast) == [("yaml-step-not-a-string", 4)]
-    assert [s.step_name for s in ast.modules[0].steps] == ["Launch App"]
+def test_an_item_that_is_not_a_mapping_is_skipped():
+    ast = _parse("Modules:\n  - just a string\n  - M:\n      - Launch App\n")
+    assert _issues(ast) == []
+    assert [b.name for b in ast.modules] == ["M"]
+
+
+def test_a_module_written_as_a_mapping_is_known_to_the_step_splitter():
+    ast = parse_yaml_sources([(URI, "Modules:\n  Sleep Well:\n    - Launch App\n  M:\n    - Sleep Well\n")])
+    assert [(s.step_name, s.params) for s in ast.modules[1].steps] == [("Sleep Well", [])]
+
+
+def test_a_merge_key_brings_in_the_named_entries_and_the_ones_beside_it_win():
+    ast = _parse(
+        "Elements: &els\n"
+        "  login: //a\n"
+        "  other: //b\n"
+    )
+    assert sorted(e.name for e in ast.elements) == ["login", "other"]
+    merged = _parse(
+        "Elements:\n"
+        "  <<: {login: //a, other: //b}\n"
+        "  other: //c\n"
+    )
+    assert [(e.name, [loc.text for loc in e.locators]) for e in merged.elements] == [
+        ("login", ["//a"]),
+        ("other", ["//c"]),
+    ]
+
+
+def test_a_token_written_entirely_in_quotes_is_unwrapped_even_with_an_equals_sign():
+    ast = _parse('Modules:\n  - M:\n      - Press Element "text=Sign In"\n')
+    assert ast.modules[0].steps[0].params == ["text=Sign In"]
 
 
 def test_error_definitions_are_reported_as_unread():

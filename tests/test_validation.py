@@ -1,3 +1,4 @@
+import pytest
 from lsprotocol.types import DiagnosticSeverity
 
 from optics_framework_lsp.keyword_catalog import CATALOG
@@ -119,14 +120,10 @@ def test_the_same_locator_in_two_files_is_not_a_duplicate_either():
     }) == {}
 
 
-def test_csv_issues_become_diagnostics():
-    found = _check(**{
-        ELEMENTS: "element_name,element_id\na,1\n   \nb,2,extra\n",
-    })
-    assert {d.code for d in found[ELEMENTS]} == {
-        "csv-whitespace-line",
-        "csv-too-many-columns",
-    }
+def test_an_elements_header_without_an_element_id_is_an_error():
+    found = _check(**{ELEMENTS: "Element_Name,Element_Locator\nbtn,//a\n"})
+    (diag,) = found[ELEMENTS]
+    assert (diag.code, diag.severity) == ("csv-misnamed-elements-header", DiagnosticSeverity.Error)
 
 
 def test_unrecognised_csv_is_left_alone():
@@ -211,11 +208,16 @@ def test_condition_checks_a_bare_else_target():
     assert _targets(HEADER + REAL + "M,Condition,${x} == 5,Real,Real\n") == []
 
 
-def test_a_variable_target_is_reported_like_any_other():
-    # The runner hands params to the keyword untouched, so ${chosen} never resolves.
-    assert _targets(HEADER + REAL + "M,Execute Module,${chosen}\n") == [
-        "Module '${chosen}' not found"
-    ]
+def test_a_whole_variable_target_is_not_a_missing_module():
+    """The runner expands a whole `${chosen}` through the elements store before the keyword
+    runs, so what it names is a value only the run knows."""
+    assert _targets(HEADER + REAL + "M,Execute Module,${chosen}\n") == []
+    assert _targets(HEADER + REAL + "M,Run Loop,${chosen},2\n") == []
+    assert _targets(HEADER + REAL + "M,Condition,${c},${chosen}\n") == []
+
+
+def test_an_embedded_variable_in_a_target_is_still_a_missing_module():
+    assert _targets(HEADER + REAL + "M,Execute Module,Real ${suffix}\n") == ["Module 'Real ${suffix}' not found"]
 
 
 def test_blank_cells_do_not_shift_the_target():
@@ -224,6 +226,191 @@ def test_blank_cells_do_not_shift_the_target():
 
 
 SPACED = "module_name,module_step,param_1,param_2\n"
+
+
+HEADER = "module_name,module_step,param_1,param_2,param_3,param_4\n"
+
+
+def _arity(step: str):
+    found = validate(parse_csv_sources([("file:///w/m.csv", HEADER + f"M,{step}\n")]), CATALOG)
+    return [d.code for d in found.get("file:///w/m.csv", []) if d.code in ("keyword-arity", "keyword-param-repeated")]
+
+
+@pytest.mark.parametrize("step", [
+    "Read Data,serial_id,${env_var}",
+    "Read Data,user_id,f.csv,Serial==${s};select=User_ID",
+    "Evaluate,total,1 + 1",
+    "Date Evaluate,d,2025-04-25,+1 day",
+    "Date Evaluate,d,2025-04-25,+1 day,%d %B",
+    "Get Text,${a},store_as=price",
+])
+def test_a_variable_named_in_the_first_param_or_by_store_as_is_a_valid_call(step):
+    assert _arity(step) == []
+
+
+def test_a_second_setup_or_teardown_is_an_error_whatever_its_case():
+    found = _check(**{
+        TESTS: "test_case,test_step\nSuite Setup,Login\nLogin Setup,Login\nOther suite setup,Login\nCleanup Teardown,Login\nTeardown,Login\nLogin check,Login\n",
+        MODULES: "module_name,module_step\nLogin,Launch App\n",
+    })
+    assert [(d.code, d.row) for d in found[TESTS]] == [("duplicate-wrapper", 4), ("duplicate-wrapper", 6)]
+
+
+def test_a_name_that_only_contains_setup_is_a_test():
+    found = _check(**{
+        TESTS: "test_case,test_step\nSetup check,Login\nTeardown notes,Login\nLogin Setup,Login\nOther Setup,Login\n",
+        MODULES: "module_name,module_step\nLogin,Launch App\n",
+    })
+    assert [(d.code, d.row) for d in found[TESTS]] == [("duplicate-wrapper", 5)]
+
+
+def test_a_run_loop_count_is_read_not_declared():
+    modules = "module_name,module_step,param_1,param_2\nBody,Launch App\nM,Run Loop,Body,${n}\nM,Press Element,${n}\n"
+    found = validate(parse_csv_sources([("file:///w/m.csv", modules)]), CATALOG)
+    assert [d.message for d in found["file:///w/m.csv"]] == [
+        "'n' is not a defined element or variable",
+        "'n' is not a defined element or variable",
+    ]
+
+
+def test_run_loop_pairs_still_declare_their_variable():
+    modules = "module_name,module_step,param_1,param_2,param_3\nBody,Launch App\nM,Run Loop,Body,${n},a|b\nM,Press Element,${n}\n"
+    found = validate(parse_csv_sources([("file:///w/m.csv", modules)]), CATALOG)
+    assert "file:///w/m.csv" not in found or all(d.code != "element-not-found" for d in found["file:///w/m.csv"])
+
+
+def test_a_store_as_cell_does_not_change_which_condition_param_is_the_else_target():
+    base = "module_name,module_step,param_1,param_2,param_3,param_4\nMod,Launch App\n"
+    plain = _codes(base + "M,Condition,${x} == 1,Mod,Missing\n", CATALOG)
+    stored = _codes(base + "M,Condition,${x} == 1,Mod,Missing,store_as=r\n", CATALOG)
+    assert "module-not-found" in plain and "module-not-found" in stored
+
+
+@pytest.mark.parametrize("step", [
+    "Enter Text,text=Name,John,10",
+    "Press Element,text=Login",
+    "Press Element,css=#go",
+    "Press Element,xpath=//a",
+])
+def test_a_locator_prefix_first_is_the_element_not_a_named_param(step):
+    assert _arity(step) == []
+    found = validate(parse_csv_sources([("file:///w/m.csv", HEADER + f"M,{step}\n")]), CATALOG)
+    assert [d.code for d in found.get("file:///w/m.csv", []) if d.code == "keyword-param-repeated"] == []
+
+
+def test_a_named_text_still_binds_by_name_when_the_element_is_named_too():
+    found = validate(parse_csv_sources([("file:///w/m.csv", HEADER + "M,Enter Text,element=//a,text=hi\n")]), CATALOG)
+    assert [d.code for d in found.get("file:///w/m.csv", []) if d.code in ("keyword-param-repeated", "keyword-arity")] == []
+
+
+def test_padding_inside_the_braces_does_not_change_the_name():
+    """optics strips `${ a }` to `a`."""
+    found = _check(**{
+        MODULES: "module_name,module_step,param_1\nM,Press Element,${ a }\nM,Press Element,${b }\n",
+        ELEMENTS: "element_name,element_id\na,//a\nb,//b\n",
+    })
+    assert found == {}
+
+
+def test_a_test_case_defined_in_two_files_is_one_wrapper():
+    found = _check(**{
+        "file:///w/a.csv": "test_case,test_step\nSetup,Login\n",
+        "file:///w/b.csv": "test_case,test_step\nSetup,Login\n",
+        MODULES: "module_name,module_step\nLogin,Launch App\n",
+    })
+    assert [d.code for ds in found.values() for d in ds] == ["duplicate-test-case", "duplicate-test-case"]
+
+
+@pytest.mark.parametrize("step", ["Quit", "Press Element With Index,${x},2"])
+def test_a_keyword_only_the_sdk_has_is_not_a_keyword_the_runner_runs(step):
+    found = validate(parse_csv_sources([("file:///w/m.csv", HEADER + f"M,{step}\n")]), CATALOG)
+    (diag,) = [d for d in found["file:///w/m.csv"] if d.code == "keyword-not-found"]
+    assert "E0402" in diag.message
+
+
+@pytest.mark.parametrize("step,fragment", [
+    ("Assert Presence,${a},5,sometimes", "rule 'sometimes'"),
+    ("Assert Presence,${a},any", "timeout_str 'any'"),
+    ("Assert Presence,${a},10.5", "timeout_str '10.5'"),
+    ("Is Element,${a},hidden,5", "element_state 'hidden'"),
+    ("Is Element,${a},visible,soon", "timeout 'soon'"),
+    ("Validate Screen,${a},5,none", "rule 'none'"),
+])
+def test_a_literal_value_optics_refuses_is_an_error(step, fragment):
+    found = validate(parse_csv_sources([("file:///w/m.csv", HEADER + f"M,{step}\n")]), CATALOG)
+    (diag,) = [d for d in found["file:///w/m.csv"] if d.code == "keyword-param-value"]
+    assert fragment in diag.message and diag.severity == DiagnosticSeverity.Error
+
+
+def test_a_scroll_direction_optics_ignores_is_a_warning():
+    found = validate(parse_csv_sources([("file:///w/m.csv", HEADER + "M,Scroll,sideways\n")]), CATALOG)
+    (diag,) = [d for d in found["file:///w/m.csv"] if d.code == "keyword-param-value"]
+    assert diag.severity == DiagnosticSeverity.Warning
+
+
+@pytest.mark.parametrize("step", [
+    "Assert Presence,${a},5,ALL",
+    "Assert Presence,${a},${t},${r}",
+    "Is Element,${a},Checked,5",
+    "Scroll,down",
+])
+def test_a_valid_or_variable_value_is_not_reported(step):
+    found = validate(parse_csv_sources([("file:///w/m.csv", HEADER + f"M,{step}\n")]), CATALOG)
+    assert not [d for d in found.get("file:///w/m.csv", []) if d.code == "keyword-param-value"]
+
+
+POPUPS = "file:///w/popup_rules.json"
+
+
+def _popups(text: str, modules: str = "module_name,module_step\nDismiss,Launch App\n"):
+    from optics_framework_lsp.parser import parse_sources
+
+    found = validate(parse_sources([(MODULES, modules), (POPUPS, text)]))
+    return [(d.code, d.severity, d.message) for d in found.get(POPUPS, [])]
+
+
+GOOD_RULE = (
+    '[{"name": "Rate us", "detect": {"text_contains": ["Rate"]}, '
+    '"action": {"type": "tap", "target": "Not now"}}]'
+)
+
+
+def test_a_valid_popup_rules_file_is_clean():
+    assert _popups(GOOD_RULE) == []
+
+
+def test_an_object_instead_of_a_list_stops_the_run():
+    (code, severity, message) = _popups('{"name": "x"}')[0]
+    assert (code, severity) == ("popup-rules-invalid", DiagnosticSeverity.Error)
+    assert "expected a list of rules" in message and "E0501" in message
+
+
+def test_a_rule_optics_refuses_is_reported_with_the_field():
+    rule = '[{"name": "Rate us", "detect": {}, "action": {"type": "tap"}, "then": "later"}]'
+    messages = [m for _, _, m in _popups(rule)]
+    assert any("detect needs text_contains" in m for m in messages)
+    assert any("action 'tap' needs a target" in m for m in messages)
+    assert any("then: Input should be" in m for m in messages)
+
+
+def test_retry_step_without_an_action_is_refused_unless_the_rule_is_sensitive():
+    rule = '[{"name": "Rate us", "detect": {"text_contains": ["Rate"]}}]'
+    assert any("retry_step needs an action" in m for _, _, m in _popups(rule))
+    sensitive = '[{"name": "Rate us", "sensitive": true, "detect": {"text_contains": ["Rate"]}}]'
+    assert _popups(sensitive) == []
+
+
+def test_malformed_json_and_duplicate_names_are_reported():
+    assert "cannot read popup rules" in _popups("[{")[0][2]
+    twice = GOOD_RULE[:-1] + ", " + GOOD_RULE[1:]
+    assert any("rule names must be unique" in m for _, _, m in _popups(twice))
+
+
+def test_a_module_action_names_a_module_that_has_to_exist():
+    rule = '[{"name": "Promo", "detect": {"text_contains": ["Sale"]}, "action": {"type": "module", "target": "%s"}}]'
+    assert _popups(rule % "Dismiss") == []
+    ((code, _, message),) = _popups(rule % "Nope")
+    assert code == "module-not-found" and "Promo" in message
 
 
 def _codes(modules: str, catalog=None):
@@ -269,38 +456,29 @@ def test_rows_sharing_only_their_first_locator_are_still_fallbacks():
     assert found.get(ELEMENTS, []) == []
 
 
-def test_a_short_row_is_fatal_only_where_the_reader_crashes_on_it():
-    """`read_test_cases` and `read_error_definitions` do `row.get(col, "").strip()` on a
-    field DictReader filled with None, so they raise and the whole project load dies.
-    `read_modules` and `read_elements` drop the row and carry on."""
+def test_a_short_row_and_a_whitespace_line_are_not_reported():
+    """`csv_rows` pads a short row, and a row without its name or step is skipped."""
     found = _check(**{
-        TESTS: "test_case,test_step\nTC,Login\nSHORT\n",
-        MODULES: "module_name,module_step\nLogin,Launch Application\nSHORT\n",
+        TESTS: "test_case,test_step\nTC,Login\nSHORT\n   \n",
+        MODULES: "module_name,module_step\nLogin,Launch App\nSHORT\n",
         ELEMENTS: "element_name,element_id\nbtn,//a\nSHORT\n",
-        "file:///w/errors.csv": "error_code,match_string\nE1,boom\nSHORT\n",
     })
-
-    def short(uri):
-        (diag,) = [d for d in found[uri] if d.code == "csv-too-few-columns"]
-        return diag.severity, diag.message
-
-    assert short(TESTS) == (DiagnosticSeverity.Error, "Row has fewer than 2 columns, which aborts the whole run")
-    assert short("file:///w/errors.csv")[0] == DiagnosticSeverity.Error
-    assert short(MODULES) == (DiagnosticSeverity.Warning, "Row has fewer than 2 columns, so it is skipped")
-    assert short(ELEMENTS)[0] == DiagnosticSeverity.Warning
+    assert found == {}
 
 
-def test_only_a_short_row_is_upgraded_by_the_file_kind():
-    """A whitespace-only line and an over-wide row are skipped by every reader, so being in
-    a test_cases csv must not make them fatal."""
-    found = _check(**{
-        TESTS: "test_case,test_step\nTC,Login\n   \nTC,Login,extra\n",
-        MODULES: "module_name,module_step\nLogin,Launch Application\n",
-    })
-    assert [(d.code, d.severity, d.message) for d in found[TESTS]] == [
-        ("csv-whitespace-line", DiagnosticSeverity.Warning, "Whitespace-only line"),
-        ("csv-too-many-columns", DiagnosticSeverity.Warning, "Row has more columns than the header"),
+def test_a_param_past_the_header_counts_toward_the_keyword():
+    """`Is Element` needs its timeout; the cell past the two param columns is it."""
+    assert _codes("module_name,module_step,param_1,param_2\nM,Is Element,${x},invisible,10\n", CATALOG) == [
+        "element-not-found"
     ]
+
+
+def test_a_test_step_past_the_header_is_checked():
+    found = _check(**{
+        TESTS: "test_case,test_step\nTC,Login,Missing Module\n",
+        MODULES: "module_name,module_step\nLogin,Launch App\n",
+    })
+    assert [d.code for d in found[TESTS]] == ["module-not-found"]
 
 
 def test_an_embedded_ref_is_a_reference_wherever_the_runner_substitutes_it():

@@ -128,7 +128,7 @@ def test_fixed_value_params_offer_their_values():
 
     # Found by param name, so a param two positions in works the same.
     state = _typing(MODULES, "Other,Is Element,${btn},", ELEMENTS)
-    assert [i.label for i in state] == ["visible", "invisible", "enabled", "disabled"]
+    assert [i.label for i in state] == ["visible", "invisible", "enabled", "disabled", "checked", "unchecked"]
 
     # A param naming something still offers elements.
     assert "btn" in [i.label for i in _typing(MODULES, "Other,Is Element,", ELEMENTS)]
@@ -143,7 +143,7 @@ def test_literal_params_offer_nothing():
 def test_a_blank_param_holds_no_place():
     # Skipping two cells puts this on element_state, which is what the runner reads here.
     items = _typing(MODULES, "Other,Is Element,${btn},,", ELEMENTS)
-    assert [i.label for i in items] == ["visible", "invisible", "enabled", "disabled"]
+    assert [i.label for i in items] == ["visible", "invisible", "enabled", "disabled", "checked", "unchecked"]
 
 
 def test_fixed_values_need_the_catalog():

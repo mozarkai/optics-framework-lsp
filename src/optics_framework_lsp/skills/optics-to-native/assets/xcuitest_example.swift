@@ -409,9 +409,40 @@ final class GeneratedUITests: XCTestCase {
     }
 
     func holds(_ raw: String, _ rule: String, _ test: (String) -> Bool) -> Bool {
-        let names = raw.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+        let names = locatorList(raw)
         return rule.lowercased() == "all" ? names.allSatisfy(test) : names.contains(where: test)
+    }
+
+    /// Splits at a `|` between locators. An xpath or `css=` locator runs past a `|` inside quotes,
+    /// brackets or parentheses, as `split_locators` reads it; plain text ends at the next `|`.
+    func locatorList(_ raw: String) -> [String] {
+        let chars = Array(raw)
+        var parts: [String] = []
+        var start = 0
+        while true {
+            var end = start
+            let head = String(chars[start...]).trimmingCharacters(in: .whitespaces).lowercased()
+            let structured = ["/", "(", "xpath=", "css="].contains { head.hasPrefix($0) }
+            let escapes = structured && !["/", "(", "xpath="].contains { head.hasPrefix($0) }
+            var depth = 0
+            var quote: Character? = nil
+            while end < chars.count {
+                let c = chars[end]
+                if escapes && c == "\\" { end += 2; continue }
+                if c == "|" && (!structured || (depth == 0 && quote == nil)) { break }
+                if structured {
+                    if let q = quote { if c == q { quote = nil } }
+                    else if c == "\"" || c == "'" { quote = c }
+                    else if c == "[" || c == "(" { depth += 1 }
+                    else if c == "]" || c == ")" { depth = max(depth - 1, 0) }
+                }
+                end += 1
+            }
+            end = min(end, chars.count)
+            parts.append(String(chars[start..<end]).trimmingCharacters(in: .whitespaces))
+            if end >= chars.count { return parts.filter { !$0.isEmpty } }
+            start = end + 1
+        }
     }
 
     /// Tolerant press: a miss is not a failure, as `detect_and_press` treats it.
@@ -421,14 +452,18 @@ final class GeneratedUITests: XCTestCase {
 
     func isElement(_ name: String, _ state: String, _ timeout: Double) -> Bool {
         switch state.lowercased() {
-        case "visible", "present", "exists":
+        case "visible":
             return waitFor(name, timeout)
         case "enabled":
             return waitUntil(name, timeout) { let e = self.el($0); return e.exists && e.isEnabled }
-        case "hittable":
-            return waitHittable(name, timeout)
-        case "invisible", "absent", "gone":
-            return !waitFor(name, timeout)
+        case "disabled":
+            let e = el(name); return e.exists && !e.isEnabled
+        case "checked":
+            let e = el(name); return e.exists && (e.isSelected || (e.value as? String) == "1")
+        case "unchecked":
+            let e = el(name); return e.exists && !(e.isSelected || (e.value as? String) == "1")
+        case "invisible":
+            return waitUntil(name, timeout) { !self.matches($0) }
         default:
             // A state the suite named that no platform has: a bug in the suite, not a miss.
             fatalError("unknown element state: \(state)")

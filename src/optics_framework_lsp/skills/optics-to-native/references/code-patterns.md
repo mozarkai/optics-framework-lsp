@@ -21,11 +21,8 @@ def _var(name):
         raise AssertionError("E0201 Element not found: %s" % name)
     return str(values[0])
 
-def _set(name, value):            # Evaluate, Run Loop, Read Data, Invoke API
+def _set(name, value):            # Evaluate, Date Evaluate, Run Loop, Read Data, Invoke API
     VARS[name] = [str(value)]
-
-def _append(name, value):         # Date Evaluate
-    VARS.setdefault(name, []).append(str(value))
 ```
 
 ```swift
@@ -38,7 +35,6 @@ func v(_ name: String) -> String {
     XCTFail("E0201 Element not found: \(name)"); return ""
 }
 func set(_ name: String, _ value: String) { Self.store[name] = [value] }
-func append(_ name: String, _ value: String) { Self.store[name, default: []].append(value) }
 ```
 
 A step param `${name}` that is not a locator becomes `_var("name")` / `v("name")`.
@@ -56,26 +52,20 @@ def _ok(d, module):
         return False
 
 def _condition(d, pairs, otherwise=None):
-    """pairs: (is_true, target, swallow). optics swallows a failing target, moving on to the
-    next pair, only after a module condition without `!`."""
-    for is_true, target, swallow in pairs:
-        if not is_true():
-            continue
-        try:
+    """pairs: (is_true, target). A failing target fails the step, with or without `!`."""
+    for is_true, target in pairs:
+        if is_true():
             target(d)
             return
-        except Exception:
-            if not swallow:
-                raise
     if otherwise:
         otherwise(d)
 
 # Condition, Is Logged In, Go Home, !Has Banner, Close Banner, ${status} == "ok", Done, Log In
 # (in a module: `_origin(...)` on the line before, the source comment on the first line below)
 _condition(d, [  # modules.csv:12 Condition
-    (lambda: _ok(d, is_logged_in), go_home, True),
-    (lambda: not _ok(d, has_banner), close_banner, False),
-    (lambda: _var("status") == "ok", done, False),
+    (lambda: _ok(d, is_logged_in), go_home),
+    (lambda: not _ok(d, has_banner), close_banner),
+    (lambda: _var("status") == "ok", done),
 ], otherwise=log_in)
 ```
 
@@ -97,10 +87,9 @@ func ok(_ module: () -> Void) -> Bool {
 }
 
 // Condition, Is Logged In, Go Home, !Has Banner, Close Banner, Log In
-var done = false
-if ok(isLoggedIn) { done = ok(goHome) }                       // a module condition swallows a failing target...
-if !done && !ok(hasBanner) { closeBanner(); done = true }     // ...a `!` condition does not
-if !done { logIn() }
+if ok(isLoggedIn) { goHome() }          // a failing target fails the step
+else if !ok(hasBanner) { closeBanner() }
+else { logIn() }
 ```
 
 `ok` catches failed **assertions** (`Assert …`, `Validate …`, `XCTAssert…`). A step that acts on
@@ -152,31 +141,36 @@ JSON when it starts with `[`).
 import ast
 
 _OK = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare, ast.IfExp,
-       ast.Constant, ast.Name, ast.Load, ast.List, ast.Tuple, ast.Add, ast.Sub, ast.Mult,
-       ast.Div, ast.Mod, ast.Pow, ast.Lt, ast.Gt, ast.Eq, ast.NotEq, ast.LtE, ast.GtE,
+       ast.Constant, ast.Name, ast.Load, ast.List, ast.Tuple, ast.Call, ast.Subscript, ast.Slice,
+       ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow, ast.UAdd, ast.USub,
+       ast.Lt, ast.Gt, ast.Eq, ast.NotEq, ast.LtE, ast.GtE, ast.In, ast.NotIn, ast.Is, ast.IsNot,
        ast.And, ast.Or, ast.Not)
+_CALLS = {"len": len, "str": str, "int": int, "float": float, "bool": bool}
 
 def _evaluate(name, expression):
     expr = re.sub(r"\$\{([^}]+)\}", lambda m: _var(m.group(1)), expression)
     tree = ast.parse(expr, mode="eval")
-    if not all(isinstance(n, _OK) for n in ast.walk(tree)):
-        raise AssertionError("E0403 Unsafe expression detected")
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
+    if not all(isinstance(n, _OK) for n in ast.walk(tree)) or any(
+        not (isinstance(c.func, ast.Name) and c.func.id in _CALLS) for c in calls
+    ):
+        raise AssertionError("E0406 Expression refused")
     names = {k: str(v[0]) for k, v in {**ELEMENTS, **VARS}.items() if v}
-    _set(name, eval(compile(tree, "<evaluate>", "eval"), {"__builtins__": None}, names))
+    _set(name, eval(compile(tree, "<evaluate>", "eval"), {"__builtins__": None, **_CALLS}, names))
 ```
 
-`ast.UnaryOp` is listed only for `not`; a `-` is a `USub` operator node, which is not in the
-list, so `-5` is refused as optics refuses it.
+Only the five named calls run; any other call is refused, as optics refuses it.
 
 ```swift
-/// Arithmetic only: numbers, + - * / % and parentheses. Unary minus is refused, as optics does.
+/// Arithmetic only: numbers, + - * / % and parentheses. Report a step that uses `//`, `in`, `is`,
+/// indexing or a call, which optics runs.
 func evaluate(_ name: String, _ expression: String) {
     var expr = expression
     for key in expression.matches(of: #/\$\{([^}]+)\}/#).map({ String($0.1) }) {
         expr = expr.replacingOccurrences(of: "${\(key)}", with: v(key))
     }
     guard expr.range(of: #"^[0-9.+\-*/%() ]+$"#, options: .regularExpression) != nil,
-          expr.range(of: #"(^|[-+*/%(])\s*-"#, options: .regularExpression) == nil else {
+          !expr.contains("//") else {
         return XCTFail("E0403 Unsafe expression detected: \(expr)")
     }
     // Doubles throughout, so 7/2 is 3.5 as in Python; then print as Python would.
@@ -210,7 +204,7 @@ def _date_evaluate(name, date, expression, fmt="%d %B"):
         if sign not in "+-" or not unit.startswith("day"):
             raise AssertionError("E0403 Unsupported date expression: %s" % expression)
         day += timedelta(days=int(n) if sign == "+" else -int(n))
-    _append(name, day.strftime(fmt or "%d %B"))
+    _set(name, day.strftime(fmt or "%d %B"))
 ```
 
 ```swift
@@ -231,7 +225,7 @@ func dateEvaluate(_ name: String, _ date: String, _ expression: String, _ format
         d = Calendar(identifier: .gregorian).date(byAdding: .day, value: sign == "+" ? n : -n, to: d)!
     }
     let out = DateFormatter(); out.dateFormat = format
-    append(name, out.string(from: d))
+    set(name, out.string(from: d))
 }
 ```
 
@@ -283,9 +277,9 @@ def _read_data(name, source, query=""):
         if not rows:
             raise AssertionError("E0403 No data found matching the query/filter: %r" % query)
     columns = [c.strip() for c in selects[-1].split(",")] if selects else header
-    if len(rows) != 1:
-        raise AssertionError("Read Data matched %d rows" % len(rows))
-    _set(name, ",".join(rows[0][c] for c in columns))
+    cells = [[r[c] for c in columns] for r in rows]
+    # One row is its cells joined; several rows are each row's list text, joined with commas.
+    _set(name, ",".join(cells[0]) if len(cells) == 1 else ",".join(str(row) for row in cells))
 ```
 
 No `pandas`: the CSV is read with `csv`, each column is turned into the text pandas would

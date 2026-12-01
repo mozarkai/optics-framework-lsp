@@ -63,7 +63,8 @@ both; they are the only changes allowed to the helpers besides `POLL_INTERVAL`.
 - **`Scroll` and `Scroll Until Element Appears` go the other way.** optics `scroll("down")`
   drags the finger from 80% to 20% of the screen height - the content moves down - and
   uiautomator2's `swipe_ext("down")` does the opposite. Emit `d.swipe_ext('up')` for
-  `Scroll, down` and `d.swipe_ext('down')` for `Scroll, up`; in `_swipe_until`, call
+  `Scroll, down` and `d.swipe_ext('down')` for `Scroll, up`, and the same swap for `left` and
+  `right`; in `_swipe_until`, call
   `d.swipe_ext` with the flipped direction when the keyword is `Scroll Until Element
   Appears` (`Swipe Until Element Appears` swipes with the finger and stays as it is). The
   helper does not know the keyword, so give it a `flip` parameter and pass `flip=True` at the
@@ -71,10 +72,10 @@ both; they are the only changes allowed to the helpers besides `POLL_INTERVAL`.
 
   ```python
   def _swipe_until(d, value, direction, timeout, flip=False):
-      direction = {"up": "down", "down": "up"}.get(direction.lower(), direction.lower()) if flip else direction.lower()
+      direction = {"up": "down", "down": "up", "left": "right", "right": "left"}.get(direction.lower(), direction.lower()) if flip else direction.lower()
       ...  # the rest unchanged, ending in d.swipe_ext(direction)
   ```
-  optics supports only `up` and `down` for `Scroll`; for anything else it logs and does
+  optics scrolls `up`, `down`, `left` and `right`; for anything else it logs and does
   nothing, so emit nothing.
 - **`_wait_visible` never passes for an xpath locator.** It reads `visibleBounds`, which only
   `d(...)` selectors have; an `d.xpath(...)` element has `bounds` and `visibleToUser`.

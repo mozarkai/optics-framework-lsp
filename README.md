@@ -125,6 +125,10 @@ Errors are a name that resolves to nothing, or a call the keyword rejects:
 | `keyword-arity` | a keyword is missing a required param, or got more than it takes |
 | `keyword-param-repeated` | a `name=value` param given twice, or given by position as well |
 | `element-not-found` | a `${ref}` has no element and nothing binds it |
+| `keyword-param-value` | a literal `rule`, `element_state` or timeout optics refuses, such as `Assert Presence,${a},any` |
+| `popup-rules-invalid` | a `popup_rules.json` optics cannot read, or a rule it refuses, which stops the run with E0501 |
+| `duplicate-wrapper` | two test cases are the same kind of setup or teardown, which stops the run with E0503 |
+| `csv-misnamed-elements-header` | `Element_Name` with no `Element_ID` column, which stops the run with E0503 |
 
 Warnings mean it loads, but a row you wrote isn't doing what it looks like:
 
@@ -134,9 +138,7 @@ Warnings mean it loads, but a row you wrote isn't doing what it looks like:
 | `duplicate-element` | a file repeats an entire element row |
 | `duplicate-error-code`, `duplicate-match-string` | error definitions merge across files, so these clash |
 | `error-definition-incomplete` | a row missing a column, so it never matches |
-| `csv-too-few-columns` | the reader skips the row |
-| `csv-too-many-columns` | the extra cells are dropped |
-| `csv-whitespace-line` | a row of nothing but separators |
+| `csv-blank-param-cell` | a blank param cell before a filled one, which optics skips, so the later params move up a place |
 
 YAML is a peer of CSV at run time but a rough one, and every way it goes wrong goes wrong
 *silently* — the reader logs and carries on with an empty section, so the run fails somewhere
@@ -145,8 +147,7 @@ that says nothing about the cause. These are errors:
 | code | meaning |
 | --- | --- |
 | `yaml-section-key-case` | `test_cases:` where the reader looks up `Test Cases`, so the section loads empty |
-| `yaml-section-shape` | `Test Cases` or `Modules` as a mapping rather than a list of single-key mappings, which aborts the run |
-| `yaml-step-not-a-string` | anything else as a step, which aborts the run |
+| `yaml-section-shape` | `Elements` as anything but a mapping, which aborts the run |
 | `yaml-parse-error` | malformed yaml, which optics reads as an empty file |
 | `yaml-error-definitions-unread` | a warning: error definitions have no yaml form, only csv |
 
@@ -195,7 +196,7 @@ In a YAML the section and the indent stand in for the column, and a step's param
 after the keyword rather than cells of their own. A half-typed multi-word keyword is replaced
 whole, so `Press El` completes to `Press Element` rather than nesting.
 
-Param completion is specific rather than generic. `Read Data`'s second param offers the
+Param completion is specific rather than generic. `Read Data`'s first param offers the
 project's data files; `Invoke API`'s first offers `collection.api` identifiers parsed out of
 the project's YAML; `Run Loop` and `Execute Module` offer modules, written bare. Params with a
 documented set of values offer exactly those. `direction` gives `up`, `down`, `left`, `right`;
@@ -409,8 +410,8 @@ element is refused only when none of its locators is left.
 
 ## The keyword catalog
 
-`src/optics_framework_lsp/keywords.py` is generated and holds **49 keywords from
-optics-framework 1.9.3**: each one's params, which are required, the defaults, and the
+`src/optics_framework_lsp/keywords.py` is generated and holds **61 keywords from
+optics-framework 1.11.7**: each one's params, which are required, the defaults, and the
 framework's own docstring, which is where hover text and the param values come from.
 
 It is compiled in rather than read from your environment. Importing `optics_framework.api.*`
